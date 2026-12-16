@@ -1,19 +1,43 @@
-import { books, fatalRange } from './moves.js'
+import { books, fatalRange, uppercutLimit, airLimit } from './moves.js'
 import { nearest } from './arena.js'
 
 const skill = {
-  easy:   { delay:19, defense:.31, string:.28, escape:.10, error:.31 },
-  medium: { delay:12, defense:.57, string:.62, escape:.40, error:.16 },
-  hard:   { delay:7,  defense:.79, string:.87, escape:.74, error:.07 },
+  easy:   { delay:17, defense:.40, string:.36, escape:.10, error:.25, juggle:.30, fatal:.05 },
+  medium: { delay:11, defense:.66, string:.70, escape:.40, error:.12, juggle:.65, fatal:.20 },
+  hard:   { delay:6,  defense:.87, string:.91, escape:.74, error:.04, juggle:.92, fatal:.45 },
+}
+
+const profile=p=>skill[p.level] || skill.medium
+
+// Make one decision per Checkmate. In co-op only the closest surviving CPU
+// approaches, so a teammate cannot interrupt the hold or double the odds.
+export function planFinish(g,loser) {
+  const winners=g.fighters.filter(f=>f.team===g.winner && f.health>0)
+  if (winners.some(f=>f.human)) return
+  const distance=p=>Math.abs(p.x-loser.x)
+  const actor=winners.sort((a,b)=>distance(a)-distance(b))[0]
+  if (!actor) return
+  const s=profile(actor)
+  actor.ai={fatal:g.random()<s.fatal,ready:g.tick+s.delay}
+}
+
+function finishInput(g,p,q) {
+  if (!p.ai || g.tick<p.ai.ready || p.action) return {}
+  const range=p.ai.fatal?fatalRange:52
+  if (Math.abs(p.x-q.x)>range) return {[p.x<q.x?'moveRight':'moveLeft']:true}
+  return p.ai.fatal?{block:true}:{attack1:!p.buffer.held.attack1}
 }
 
 function read(g,p,q) {
-  const shot=g.shots.find(b=>b.team!==p.team && Math.abs(b.x-p.x)<220 &&
+  const shot=g.shots.find(b=>b.team!==p.team && !b.delay && Math.abs(b.x-p.x)<220 &&
     Math.abs(b.y-p.y+38)<55 && (b.x-p.x)*b.vx<=0)
   const m=q.action?.move
-  return { x:q.x, y:q.y, air:!q.grounded, juggle:q.juggle, down:q.down,
-    guard:q.blocking && (q.ducking?'low':'high'), threat:shot?.move.type ||
-      (m && q.action.frame<m.startup+m.active && Math.abs(q.x-p.x)<m.range+36 ? m.type:null),
+  const striking=m && !['Self','Counter'].includes(m.type) && q.action.frame<m.startup+m.active &&
+    Math.abs(q.y-p.y)<90 && Math.abs(q.x-p.x)<m.range+36
+  return { x:q.x, y:q.y, vy:q.vy, air:!q.grounded, juggle:q.juggle, down:q.down,
+    uppercuts:q.combo?.uppercuts || 0, ownCombo:q.combo?.owner===p.id,
+    guard:q.blocking && (q.ducking?'low':'high'), duck:q.ducking, shot:!!shot,
+    threat:shot?.move.type || (striking?m.type:null),
     recovery:m && q.action.frame>=m.startup+m.active ? m.total-q.action.frame : 0 }
 }
 
@@ -53,17 +77,52 @@ function travel(g,p,t,ai) {
   return Math.abs(x-p.x)>10?{[dir]:true}:{}
 }
 
+function usableSpecial(m,p,t,dx,dy) {
+  if (p.status.seal || p.cooldowns[m.id]) return false
+  if (m.id==='fireanti') return t.air && t.y<p.y-35 && dx<80
+  if (m.id==='downshot') return !p.grounded && t.y>p.y+25 && dx<55
+  if (m.id==='reflect') return t.shot
+  if (m.id==='heal') return dx>370 && p.health<p.maxHealth-5
+  if (m.id==='summon') return !p.summoned && dx>175
+  if (m.type==='Self') return dx>235 && !p.status[m.id]
+  if (m.type==='Counter') return dx<85 && t.threat && !t.shot
+  if (m.type==='High' && t.duck && !t.guard) return false
+  if (m.travel) return dy<42 && dx<m.range+m.travel*m.active
+  if (m.id==='graypeak') return Math.abs(dx-m.range)<35
+  if (m.id==='chargeball') return dx>260
+  if (m.id==='shotgunpellet' || m.id==='pinkplus') return dx<175
+  return m.range+12>=dx
+}
+
+function dial(p,ai,route) {
+  for (const next of route.hits.slice(1)) ai.queue.push({},{},{},{},keys(p,next.command),{})
+  return route.hits[0]
+}
+
 // Only past, visible state enters decisions. Plans emit the same input edges
 // as a human, including releases between repeated directions and buttons.
+function chaseLaunch(p,ai,t,s,book,rand,dx) {
+  if (!t.ownCombo || !t.juggle || t.juggle>=airLimit || !p.grounded) return
+  if (dx>69) return p.action?{}:{[t.x>p.x?'moveRight':'moveLeft']:true}
+  if (p.buffer.attacks.length || ai.attempt===t.juggle) return {}
+  if (p.action && p.action.contact!=='hit') return {}
+  ai.attempt=t.juggle
+  if (rand()>=s.juggle) return {}
+  // Queue through the normal input buffer, which times the falling catch.
+  if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,'D2')
+  const routes=book.strings.filter(r=>r.hits[0].command==='1' && !r.hits.some(m=>m.gap))
+  if (routes.length && rand()<s.string) {
+    return keys(p,dial(p,ai,routes[Math.floor(rand()*routes.length)]).command)
+  }
+  return keys(p,'1')
+}
+
 export function think(g,p) {
   const q=nearest(g,p)
   if (!q) return {}
-  if (g.phase==='checkmate') {
-    if (Math.abs(p.x-q.x)<=fatalRange) return {block:true}
-    return {[p.x<q.x?'moveRight':'moveLeft']:true}
-  }
+  if (g.phase==='checkmate') return finishInput(g,p,q)
   const ai=p.ai ||= {history:[],queue:[],next:0,jumpAt:0,held:{},bias:0}
-  const s=skill[p.level] || skill.medium
+  const s=profile(p)
   ai.history.push(read(g,p,q))
   if (ai.history.length<=s.delay) return {}
   const t=ai.history.shift()
@@ -80,11 +139,15 @@ export function think(g,p) {
     return {}
   }
   ai.seen=null
+  const dx=Math.abs(t.x-p.x), dy=Math.abs(t.y-p.y)
+  if (!t.juggle) ai.attempt=0
   if (ai.queue.length) return ai.queue.shift()
+  const chase=chaseLaunch(p,ai,t,s,book,rand,dx)
+  if (chase) return chase
   if (p.action) {
     if (p.action.contact==='hit' && p.action.move.cancel && !ai.tried && p.level!=='easy') {
       ai.tried=true
-      const m=book.specials.find(m=>!p.cooldowns[m.id] && m.damage && m.startup<=18)
+      const m=book.specials.find(m=>m.damage && m.startup<=18 && usableSpecial(m,p,t,dx,dy))
       if (m && rand()<s.string*.65) command(p,ai,m.command)
     }
     return {}
@@ -93,11 +156,11 @@ export function think(g,p) {
   ai.next=g.tick+Math.ceil(s.delay*(.55+rand()*.65))
   ai.held={}
   ai.tried=false
-  const dx=Math.abs(t.x-p.x), dy=Math.abs(t.y-p.y)
   const pick=list=>list[Math.floor(rand()*list.length)]
   const retreat=t.x>p.x?'moveLeft':'moveRight'
   ai.bias=ai.bias*.88+(t.guard==='low'?-1:t.guard==='high'?1:0)
-  if (g.phase!=='checkmate' && t.threat && rand()<s.defense && !t.juggle) {
+  if (t.threat && rand()<s.defense && !t.juggle) {
+    if (t.shot && t.threat==='High' && rand()<s.defense) return ai.held={duck:true}
     if (t.threat==='Unblockable' && ai.jumpAt<=g.tick) {
       ai.jumpAt=g.tick+55
       return {jump:true,[retreat]:true}
@@ -111,36 +174,44 @@ export function think(g,p) {
     command(p,ai,'FB1')
     return {}
   }
-  if (t.down>16) return ai.held=dx<62?{[retreat]:true}:travel(g,p,t,ai)
-  if (dy>68 && !t.juggle) return ai.held=travel(g,p,t,ai)
-  const specials=book.specials.filter(m=>!p.cooldowns[m.id] && !p.status.seal && m.id!==ai.last &&
-    (m.range>=dx-15 || m.travel || m.type==='Self' || m.type==='Counter') &&
-    (m.id!=='heal' || p.health<p.maxHealth-5) && (m.type!=='Counter' || dx<85))
-  if (specials.length && !t.juggle && g.phase!=='checkmate' && g.tick>=(ai.castAt || 0) &&
-      rand()<(dx>100?.19:.10)) {
-    const m=pick(specials)
-    ai.last=m.id
-    ai.castAt=g.tick+90
-    command(p,ai,m.command)
-    return {}
-  }
-  if (dx>63 || dy>85) return ai.held=travel(g,p,t,ai)
-  if (rand()<s.error && g.phase!=='checkmate') return ai.held=rand()<.5?{}:{[retreat]:true}
-  if (!p.grounded) return keys(p,pick(['1','2','3','4']))
+  if (t.down>s.delay+12) return ai.held=dx<62?{[retreat]:true}:travel(g,p,t,ai)
+  if (t.air && t.vy>0 && t.y<p.y && dy<165 && dx<71 && p.grounded &&
+      t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,'D2')
+  if (dy>68) return ai.held=travel(g,p,t,ai)
+  if (!p.grounded && dx<80) return keys(p,pick(['1','2','3','4']))
+
   const options=Object.values(book.normals).filter(m=>!m.command.startsWith('J') &&
-    m.range+13>=dx && m.command!==ai.last)
+    m.range+12>=dx && !(m.type==='High' && t.duck && !t.guard) &&
+    !(m.command==='D2' && t.uppercuts>=uppercutLimit))
+  // Punish only when the opening remains after the observation delay.
   const punish=options.filter(m=>m.startup<=t.recovery-s.delay)
   const mix=options.filter(m=>m.type===(ai.bias>1?'Low':'Overhead'))
-  const routes=book.strings.filter(r=>options.includes(r.hits[0]))
+  const routes=book.strings.filter(r=>options.includes(r.hits[0]) && r.hits[0].command!==ai.last)
   let m
-  if (t.juggle || t.air) m=book.normals[dy>38?'D2':'1']
-  else if (punish.length) m=punish.sort((a,b)=>b.damage-a.damage)[0]
-  else if (mix.length && Math.abs(ai.bias)>1 && rand()<s.defense) m=pick(mix)
-  else if (routes.length && rand()<s.string) {
-    const route=pick(routes)
-    m=route.hits[0]
-    for (const next of route.hits.slice(1)) ai.queue.push({},{},{},{},keys(p,next.command),{})
-  } else m=pick(options) || book.normals.F3
+  if (p.grounded && punish.length && rand()>=s.error) {
+    const openers=routes.filter(r=>punish.includes(r.hits[0]) && !r.hits.some(h=>h.gap))
+    m=openers.length && rand()<s.string ? dial(p,ai,pick(openers)) :
+      punish.sort((a,b)=>b.damage-a.damage)[0]
+  } else if (p.grounded && mix.length && Math.abs(ai.bias)>=1 && rand()<s.defense) {
+    m=pick(mix)
+  }
+  if (!m && !t.juggle && g.tick>=(ai.castAt || 0) && rand()<(dx>100?.22:.09)) {
+    const specials=book.specials.filter(m=>m.id!==ai.last && usableSpecial(m,p,t,dx,dy))
+    if (specials.length) {
+      const special=pick(specials)
+      ai.last=special.id
+      ai.castAt=g.tick+90
+      command(p,ai,special.command)
+      return {}
+    }
+  }
+  if (!m && (dx>75 || !p.grounded)) return ai.held=travel(g,p,t,ai)
+  if (!m && rand()<s.error) return ai.held=rand()<.5?{}:{[retreat]:true}
+  if (!m && routes.length && rand()<s.string) {
+    const launchers=routes.filter(r=>r.hits.at(-1).launch)
+    m=dial(p,ai,pick(launchers.length && rand()<s.juggle?launchers:routes))
+  }
+  m ||= pick(options.filter(m=>m.command!==ai.last)) || book.normals.F3
   ai.last=m.command
   return keys(p,m.command)
 }

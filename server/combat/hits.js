@@ -1,4 +1,4 @@
-import { active, airLimit, comboLimit } from './moves.js'
+import { active, airLimit, comboLimit, uppercutLimit } from './moves.js'
 import { clampX, land } from './arena.js'
 import { createBuffer } from './input.js'
 import { onSpecialHit } from './specials.js'
@@ -81,6 +81,10 @@ export function resolve(g,contacts) {
   })
   for (const {p,q,m,blocked,projectile,counter} of hits) {
     if (q.down || q.protect || q.health<=0) continue
+    // Check the live chain here, including earlier contacts on this same tick.
+    const uppercut=m.command==='D2'
+    const uppercuts=q.combo?.uppercuts || 0
+    if (uppercut && uppercuts>=uppercutLimit) continue
     if (p.action && !projectile) {
       p.action.contact=blocked?'block':'hit'
       if (counter || m.travel) p.action.frame=m.startup+m.active-1
@@ -96,13 +100,10 @@ export function resolve(g,contacts) {
       g.sounds.push('block')
       continue
     }
-    // The match has already been decided. Let the winner continue to strike
-    // and cancel without knocking the dizzy target out of Fatal Error range.
     if (q.dizzy) {
-      q.stun=m.hitstun || 12
-      q.reel=12
+      q.health=0
       g.sounds.push('hit')
-      continue
+      return
     }
     const prior=q.combo
     const hits=1+(prior?.hits || 0)
@@ -117,7 +118,7 @@ export function resolve(g,contacts) {
     q.status.freeze=0
     q.blockstun=0
     q.stun=Math.max(1,m.hitstun-2*Math.max(0,hits-3))
-    q.combo={owner:p.id,hits,damage:(prior?.damage || 0)+(throwing?0:amount)}
+    q.combo={owner:p.id,hits,uppercuts:uppercuts+Number(uppercut),damage:(prior?.damage || 0)+(throwing?0:amount)}
     if (hits>=2) p.counter={...q.combo,combo:q.combo,ttl:68}
     impulse(p,q,q.juggle ? Math.min(3,m.push*.25) : m.push)
     if (throwing) {

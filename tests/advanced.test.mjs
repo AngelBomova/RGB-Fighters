@@ -293,11 +293,11 @@ test('corner pressure gives the defender a gap and pushes the attacker back',()=
 test('twelfth airborne contact forces a landing and a single wake-up',()=>{
   const {g,p,q}=setup()
   for (let i=0;i<12;i++) {
-    resolve(g,[{p,q,m:books.red.normals.D2}])
+    resolve(g,[{p,q,m:i<2?books.red.normals.D2:books.red.normals[1]}])
     run(g,g.stop+2)
   }
   assert.ok(q.protect && q.vy>0)
-  run(g,60)
+  run(g,30)
   assert.ok(q.down)
   run(g,65)
   assert.ok(!q.stun && !q.down && !q.juggle && !q.combo)

@@ -1,6 +1,6 @@
 import { renderFatal } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
-import { active, chargeDamage, chargeRadius, fatalHold, fatalRange } from '../server/combat/moves.js'
+import { active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
 import { drawProjectile } from './projectiles.js'
 
 function line(ctx,points,color,width) {
@@ -243,15 +243,6 @@ export function render(canvas,g,terrain,image,training) {
   if (g.phase==='checkmate') {
     ctx.fillStyle='#fff';ctx.strokeStyle='#111827';ctx.lineWidth=6;ctx.font='italic 900 42px Arial'
     ctx.strokeText('CHECKMATE',450,60);ctx.fillText('CHECKMATE',450,60)
-    const q=g.fighters.find(f=>f.dizzy)
-    const winners=g.fighters.filter(f=>f.health>0 && f.team===g.winner)
-    const close=winners.some(f=>f.grounded && f.y===q.y && Math.abs(f.x-q.x)<=fatalRange)
-    const held=Math.max(0,...winners.map(f=>f.fatalHold || 0))
-    ctx.fillStyle='#060b19ed';ctx.fillRect(282,72,336,42)
-    ctx.fillStyle='#fff';ctx.font='900 14px Arial'
-    ctx.fillText(close?'FATAL ERROR   /   HOLD BLOCK 3s':'FATAL ERROR   /   MOVE CLOSER',450,94,310)
-    ctx.fillStyle='#4b5563';ctx.fillRect(294,101,312,6)
-    ctx.fillStyle='#ffcb45';ctx.fillRect(294,101,312*held/fatalHold,6)
   } else if (g.phase==='countdown') {
     ctx.fillStyle='#ffffffe5';ctx.fillRect(370,190,160,120)
     ctx.fillStyle='#111827';ctx.font='bold 58px Arial'

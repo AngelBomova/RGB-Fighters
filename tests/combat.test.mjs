@@ -141,31 +141,102 @@ test('breakers require a combo, consume one edge and persist between rounds',()=
   advance(g,120)
   assert.equal(g.fighters[1].breakers,0)
 })
-test('checkmate allows ordinary hits until the 420-tick deadline, with only one result',()=>{
-  for(const hit of [true,false]) {
-    const {g,q}=duel()
+test('Checkmate ends on the first hit or timeout and plays a normal victory',()=>{
+  for(const attack of ['1','D2','B4','FB1',null]) {
+    const {g,p,q}=duel()
     g.rounds[0]=1
     q.health=0
     step(g)
     assert.equal(g.phase,'checkmate')
-    step(g,{p1:hit?key('1'):{},p2:{jump:true,breaker:true,block:true}})
-    advance(g,hit?5:418)
-    assert.equal(g.phase,'checkmate')
+    step(g,{p2:{jump:true,breaker:true,block:true}})
     assert.ok(q.dizzy && !q.blocking && q.grounded)
-    step(g)
-    if (hit) {
-      assert.ok(q.reel && q.dizzy && q.health===1)
+    if (attack) {
+      const move=attack==='FB1'?books.red.specials[0]:books.red.normals[attack]
+      enter(g,move)
+      advance(g,move.startup-2)
       assert.equal(g.phase,'checkmate')
-      step(g,{p1:{}})
-      step(g,{p1:key('1')})
-      advance(g,9)
-      assert.ok(q.reel && q.dizzy && q.health===1)
-      advance(g,430)
+      step(g)
+    } else {
+      advance(g,418)
+      assert.equal(g.phase,'checkmate')
+      step(g)
     }
-    assert.equal(g.phase,'defeat')
-    advance(g,500)
+    assert.equal(g.phase,'defeat',attack)
+    assert.ok(p.victory && q.defeat && !q.dizzy)
+    assert.equal(g.fatal,null)
+    advance(g,96)
     assert.equal(g.phase,'over')
     assert.deepEqual(g.rounds,[2,0])
+  }
+})
+
+test('D2 can only connect twice in one chain even with intervening moves and team assists',()=>{
+  const {g,p,q}=duel()
+  const upper=books.red.normals.D2
+  const jab=books.red.normals[1]
+  for (const m of [upper,jab,upper,jab]) resolve(g,[{p,q,m}])
+  assert.equal(q.combo.uppercuts,2)
+  const before=structuredClone(q)
+  const effects=g.effects.length
+  g.stop=0
+  g.sounds=[]
+  const ally={...p,id:'ally',action:{move:upper,frame:upper.startup}}
+  resolve(g,[{p:ally,q,m:upper}])
+  assert.deepEqual(q,before)
+  assert.equal(ally.action.contact,undefined)
+  assert.equal(g.stop,0)
+  assert.equal(g.effects.length,effects)
+  assert.deepEqual(g.sounds,[])
+  resolve(g,[{p,q,m:jab}])
+  assert.equal(q.combo.hits,5)
+  step(g,{p2:{breaker:true}})
+  advance(g,30)
+  resolve(g,[{p,q,m:upper}])
+  assert.equal(q.combo.uppercuts,1)
+  assert.equal(q.combo.hits,1)
+})
+
+test('third uppercut animates through a falling opponent and the next combo gets two again',()=>{
+  const {g,p,q}=duel()
+  let starts=0
+  for (let i=0;i<180;i++) {
+    step(g,{p1:[0,16,60].includes(i)?key('D2'):{}})
+    if (p.action?.frame===1) starts++
+    if (starts===3 && p.action) assert.equal(p.action.contact,undefined)
+  }
+  assert.equal(starts,3)
+  assert.equal(q.health,78)
+  assert.ok(!q.combo && q.grounded)
+  step(g,{p1:key('D2')})
+  advance(g,11)
+  assert.equal(q.combo.uppercuts,1)
+})
+
+test('one difficulty roll for a CPU victory, even when a teammate is present',()=>{
+  for (const [difficulty,expected] of [['easy',5],['medium',20],['hard',45]]) {
+    let fatals=0
+    for(let i=0;i<100;i++) {
+      let rolls=0
+      const ai=[{slot:'cpu',team:2,color:'orange'}]
+      if (i%2) ai.push({slot:'partner',team:2,color:'purple'})
+      const g=createMatch({difficulty,humans:[{slot:'p1',team:1,color:'red'}],ai},()=>{rolls++;return i/100})
+      g.phase='fight'
+      g.rounds[1]=1
+      g.fighters[0].health=0
+      g.fighters[0].x=i%3===0?881:19
+      step(g)
+      rolls=0
+      assert.equal(g.phase,'checkmate')
+      for(let t=0;t<400 && g.phase==='checkmate';t++) step(g)
+      assert.equal(rolls,0,'must not re-roll during the approach')
+      if (g.phase==='fatal') fatals++
+      else {
+        assert.equal(g.phase,'defeat')
+        assert.ok(g.sounds.includes('hit'))
+      }
+      assert.equal(g.phase,i<expected?'fatal':'defeat')
+    }
+    assert.equal(fatals,expected)
   }
 })
 test('clock produces identical frames at 24, 30, 60, 75 and 144 Hz',()=>{

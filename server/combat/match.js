@@ -4,7 +4,7 @@ import { nearest, physics, platforms, separate } from './arena.js'
 import { pose } from './pose.js'
 import { cast, connects, projectiles } from './specials.js'
 import { interrupt, resolve, breaker, landThrow } from './hits.js'
-import { think } from './ai.js'
+import { think, planFinish } from './ai.js'
 
 const palette={
   red:'#ef4444', blue:'#3b82f6', green:'#22c55e', black:'#1f2937', white:'#f8fafc',
@@ -224,10 +224,12 @@ function checkmate(g) {
     else if (p.team!==g.winner) { p.health=0; p.defeat=40 }
   }
   separate(g)
+  planFinish(g,loser)
 }
 
 function checkFinish(g,playing) {
   const q=g.fighters.find(f=>f.dizzy)
+  if (!q.health) { finish(g); return }
   let holding=false
   for (const p of playing) {
     if (p.owner) continue
@@ -300,11 +302,6 @@ export function step(g,inputs={}) {
   }
   if (g.stop>0) { g.stop--; if (g.time<=0 && g.phase==='fight') judge(g); return }
   g.clock++
-  if (g.phase==='checkmate') {
-    const target=g.fighters.find(f=>f.dizzy)
-    if (target.reel) target.reel--
-    if (target.stun) target.stun--
-  }
   g.effects=g.effects.filter(e=>--e.life>0)
   for (const p of playing) {
     if (p.tether && !playing.some(f=>f.id===p.tether)) p.tether=null

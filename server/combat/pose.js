@@ -94,7 +94,7 @@ export function pose(p,tick) {
     }
   }
   if (p.dizzy) {
-    shoulder[0]=-17*(p.reel || 0)/12+8*Math.sin(tick*.21)+2*Math.sin(tick*1.7)
+    shoulder[0]=8*Math.sin(tick*.21)+2*Math.sin(tick*1.7)
     shoulder[1]+=6+idle*3
     fists=[[-13,-23],[16,-20]]
   } else if (p.victory) {

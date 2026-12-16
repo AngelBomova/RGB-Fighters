@@ -4,6 +4,7 @@ export const knockdownFrames = 44
 export const gravity = 1.2
 export const airLimit = 12
 export const comboLimit = 16
+export const uppercutLimit = 2
 export const airGravity = hits => gravity + (hits ? .19 + (hits-1)*.045 : 0)
 export const nextFallSpeed = (vy,hits) => Math.min(hits?9:Infinity,vy+airGravity(hits))
 
