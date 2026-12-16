@@ -1,15 +1,15 @@
 import { actions } from '../server/combat/input.js'
 
 export const DEFAULT_P1={moveLeft:'a',moveRight:'d',jump:'w',duck:'s',block:'p',
-  attack1:'i',attack2:'o',attack3:'k',attack4:'l',breaker:'enter'}
+  attack1:'i',attack2:'o',attack3:'k',attack4:'l',throw:'[',breaker:'enter'}
 export const DEFAULT_P2={moveLeft:'arrowleft',moveRight:'arrowright',jump:'arrowup',duck:'arrowdown',block:'0',
-  attack1:'1',attack2:'2',attack3:'3',attack4:'4',breaker:'5'}
+  attack1:'1',attack2:'2',attack3:'3',attack4:'4',throw:']',breaker:'5'}
 export const DEFAULT_P1_CONTROLLER={moveLeft:'xbox:dpad-left',moveRight:'xbox:dpad-right',
   jump:'xbox:dpad-up',duck:'xbox:dpad-down',block:'xbox:rt',attack1:'xbox:x',
-  attack2:'xbox:y',attack3:'xbox:a',attack4:'xbox:b',breaker:'xbox:lt'}
+  attack2:'xbox:y',attack3:'xbox:a',attack4:'xbox:b',throw:'xbox:rb',breaker:'xbox:lt'}
 
 export const ACTION_LABELS={moveLeft:'Move Left',moveRight:'Move Right',jump:'Jump',duck:'Duck',block:'Block',
-  attack1:'1 · High Punch',attack2:'2 · Low Punch',attack3:'3 · High Kick',attack4:'4 · Low Kick',breaker:'Combo Breaker'}
+  attack1:'1 · High Punch',attack2:'2 · Low Punch',attack3:'3 · High Kick',attack4:'4 · Low Kick',throw:'Forward Throw',breaker:'Combo Breaker'}
 
 export function migrate(saved,defaults) {
   if (!saved) return {...defaults}
@@ -45,8 +45,15 @@ export function label(key,device) {
   return (device==='ps' && ps[code]) || code.replace('dpad-','').replace('left-stick-','LS ').replace('right-stick-','RS ').toUpperCase()
 }
 
-export function commandText(command,binds,device,facing) {
-  const dir={D:'duck',J:'jump',F:facing<0?'moveLeft':'moveRight',B:facing<0?'moveRight':'moveLeft'}
-  return command.split(' ').map(part=>[...part].map(c=>label(binds[dir[c] || 'attack'+c],device))
-    .join(part.length===2?' + ':' › ')).join(' , ')
+export function commandText(command,binds,device) {
+  if (command==='breaker') return label(binds.breaker,device)
+  const directions={D:'Down',J:'Jump',F:'Forward',B:'Back'}
+  const parts=command.split(' ')
+  return parts.map(part=>[...part].map(c=>{
+    if (directions[c]) return directions[c]
+    const action=c==='T'?'throw':'attack'+c
+    const name=ACTION_LABELS[action].replace(/^\d . /,'')
+    const key=label(binds[action],device)
+    return parts.length>1 ? key : name+' ('+key+')'
+  }).join(part.length===2?' + ':' \u203a ')).join(' , ')
 }

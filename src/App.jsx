@@ -1,7 +1,7 @@
 import { selectionColors, allRegularColors, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
 import MoveList from './MoveList';
-import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, migrate } from './bindings';
+import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandText, migrate } from './bindings';
 import homepageUrl from "./assets/homepage.png";
 import rgbLogoUrl from "./assets/RGBlogo.png";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -132,6 +132,8 @@ function FighterGame() {
   const deviceRef = useRef("keyboard");
   const trainingRef = useRef({guard:"off", boxes:false, frames:false});
   const [training, setTraining] = useState(trainingRef.current);
+  const [pins,setPins] = useState([]);
+  const [pinDevice,setPinDevice] = useState("keyboard");
   const [restart, setRestart] = useState(0);
   const pendingPrivateInviteRef = useRef(null);
   const pendingTeamInviteRef = useRef(null);
@@ -898,6 +900,7 @@ const toggleFullscreen = async () => {
       if (allTokens.some(t => pressed[t] && !previousPressed[t])) {
         const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
         deviceRef.current = /playstation|dualshock|dualsense|054c|wireless controller/i.test(pad?.id) ? "ps" : "xbox";
+        setPinDevice(deviceRef.current);
       }
       if (allTokens.some(t => !!pressed[t] !== !!previousPressed[t])) inputRef.current?.();
 
@@ -932,7 +935,7 @@ const toggleFullscreen = async () => {
     };
   }, []);
 
-  const primeNewRound = () => setRestart(n => n+1);
+  const primeNewRound = () => { setPins([]); setRestart(n => n+1); };
   useEffect(() => {
     menuStepRef.current = menuStep;
   }, [menuStep]);
@@ -1367,7 +1370,7 @@ const toggleFullscreen = async () => {
     p1BindsRef,p2BindsRef,p1ControllerBindsRef,practiceRefreshRef,fightersRef,
     inputRef,socketRef,listeningForRef,
   }, {
-    playSfx, openSettings:toggleMatchSettings,
+    playSfx, openSettings:toggleMatchSettings, setPinDevice,
     display: state => {
       const over = state.phase === "over";
       setFatalScene(!!state.fatal);
@@ -1375,7 +1378,7 @@ const toggleFullscreen = async () => {
       setGameOver(over || state.phase === "round");
       setMatchWinnerText(over ? "Team " + state.winner : null);
       setRoundWinnerText(state.winner ? "Team " + state.winner + " won the round" : "Draw");
-      if (over) setSettingsOpen(false);
+      if (over) { setPins([]); setSettingsOpen(false); }
     }
   });
 
@@ -1490,7 +1493,7 @@ const toggleFullscreen = async () => {
             <button className="rounded-xl px-4 py-2 border hover:bg-gray-50" onClick={() => setSettingsOpen(false)}>Close</button>
           </div>
           {players.length>0 && <MoveList
-            players={players} device={device}
+            players={players} device={device} pins={pins} setPins={setPins}
             bindings={[device==="keyboard" ? p1Binds : p1ControllerBinds, p2Binds]}
             training={mode==="practice" && training}
             onTrain={changes => {
@@ -1622,7 +1625,7 @@ const toggleFullscreen = async () => {
         <Row title="Jump" player={player} action="jump" currentKey={binds.jump} />
         <Row title="Duck" player={player} action="duck" currentKey={binds.duck} />
         <Row title="Block" player={player} action="block" currentKey={binds.block} />
-        {["attack1","attack2","attack3","attack4","breaker"].map(action =>
+        {["attack1","attack2","attack3","attack4","throw","breaker"].map(action =>
           <Row key={action} title={ACTION_LABELS[action]} player={player} action={action} currentKey={binds[action]} />)}
       </>
     );
@@ -1634,7 +1637,7 @@ const toggleFullscreen = async () => {
         <ControllerRow title="Jump" action="jump" currentInput={binds.jump} />
         <ControllerRow title="Duck" action="duck" currentInput={binds.duck} />
         <ControllerRow title="Block" action="block" currentInput={binds.block} />
-        {["attack1","attack2","attack3","attack4","breaker"].map(action =>
+        {["attack1","attack2","attack3","attack4","throw","breaker"].map(action =>
           <ControllerRow key={action} title={ACTION_LABELS[action]} action={action} currentInput={binds[action]} />)}
       </>
     );
@@ -2540,6 +2543,7 @@ const toggleFullscreen = async () => {
                       setStage(d.stage || "default");
                       setCharSelect(null);
                       setMode(d.mode === "online2v2" ? "online2v2" : "online");
+                      setPins([]);
                       setMenuStep('playing');
                       setTimeout(() => {
                         const fullscreenTarget = document.documentElement;
@@ -2982,7 +2986,18 @@ const toggleFullscreen = async () => {
         <canvas ref={canvasRef} className="absolute inset-0" />
 
         {!fatalScene && <GlobalSettingsButton />}
-        <MovesModal />
+        {!fatalScene && !gameOver && pins.length>0 && <aside aria-label="Pinned moves"
+          className="absolute left-3 pointer-events-none space-y-1 text-white text-xs" style={{top:gameConfig.humans.length+gameConfig.ai.length>2?"31%":"18%"}}>
+          {pins.map(({id,index,color,name,command})=>{
+            const pad=index===0 && pinDevice!=="keyboard";
+            const binds=index===1?p2Binds:pad?p1ControllerBinds:p1Binds;
+            return <div key={id} className="bg-slate-950/80 rounded-md px-3 py-1 w-fit">
+              <b className="capitalize">{color} &middot; {name}</b>
+              <div className="text-sky-200">{commandText(command,binds,pad?pinDevice:"keyboard")}</div>
+            </div>
+          })}
+        </aside>}
+        {MovesModal()}
         <SettingsModal />
 
         {ladderExitConfirmOpen && mode === "ladder" && (

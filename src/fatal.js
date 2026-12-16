@@ -36,6 +36,37 @@ function polygon(c,color,...pts) {
   c.fillStyle=color
   c.fill()
 }
+// Local artwork spans 120 units from the shoulder to the flash.
+export function drawScattergun(c,origin,muzzle,flash=false) {
+  const dx=muzzle[0]-origin[0],dy=muzzle[1]-origin[1]
+  const size=Math.hypot(dx,dy)/120
+  c.save()
+  c.translate(...origin)
+  c.rotate(Math.atan2(dy,dx))
+  c.scale(size,size)
+  const ink='#101624'
+  polygon(c,ink,[-6,-8],[28,-8],[48,1],[36,25],[25,24],[27,10],[-6,18])
+  polygon(c,'#a34a21',[-2,-4],[26,-4],[36,1],[1,12])
+  polygon(c,'#f59e42',[0,-4],[25,-4],[29,0],[0,2])
+  c.fillStyle=ink
+  c.fillRect(29,-12,91,16)
+  c.fillRect(33,0,69,12)
+  c.fillStyle='#8798af'
+  c.fillRect(34,-9,83,4)
+  c.fillStyle='#354158'
+  c.fillRect(34,-4,27,12)
+  c.fillStyle='#ff922e'
+  c.fillRect(39,-2,15,4)
+  c.fillRect(66,1,29,9)
+  c.fillRect(111,-16,6,5)
+  c.fillStyle='#612612'
+  for(let x=70;x<95;x+=6) c.fillRect(x,2,2,8)
+  if (flash) {
+    glow(c,126,-5,40,'#ff982a')
+    polygon(c,'#fff2a3',[118,-5],[132,-23],[130,-10],[165,-6],[129,0],[134,13])
+  }
+  c.restore()
+}
 function skull(c,x,y) {
   orb(c,x,y-4,23,bone)
   c.fillStyle=bone
@@ -327,8 +358,7 @@ export function renderFatal(c,g,drawFighter,paint) {
       const age=t-96,hy=205-age*5.1+.055*age*age
       if(age>=0 && t<189) head(c,555,hy,B,-1)
       const muzzle=[432-19*kick,253-98*second]
-      stroke(c,'#bec8d5',18,[316,267-28*second],muzzle)
-      stroke(c,'#374151',10,[316,267-28*second],muzzle)
+      drawScattergun(c,[300-19*kick,267-28*second],muzzle,Math.abs(t-96)<4 || Math.abs(t-189)<4)
       for(const at of [96,189]) if(t>=at-6 && t<at+5) {
         glow(c,...muzzle,63,'#ffb539')
         for(let i=-2;i<=2;i++) stroke(c,'#ffdc83',3,muzzle,[560,(at===96?269:206)+14*i])

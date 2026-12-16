@@ -23,17 +23,20 @@ test('keyboard, both standard pad directions and custom bindings match the displ
   for(const dir of ['dpad','left-stick']) {
     const {g,p}=setup()
     const read=k=>readActions({['xbox:'+k]:true},{},DEFAULT_P1_CONTROLLER)
-    for(const k of [dir+'-right',dir+'-left','x']) step(g,{p1:read(k)})
+    for(const k of [dir+'-left',dir+'-right','x']) step(g,{p1:read(k)})
     assert.equal(p.action.move.id,'fireball')
     assert.deepEqual(read('lt'),{breaker:true})
+    assert.deepEqual(read('rb'),{throw:true})
   }
   const saved=migrate({punch:'h',kick:'n',special1:'m',special2:'u'},DEFAULT_P1)
-  assert.equal(commandText('FB1',saved,'keyboard',1),'D › A › H')
-  assert.equal(commandText('FB1',saved,'keyboard',-1),'A › D › H')
+  assert.equal(commandText('BF1',saved,'keyboard',1),'Back \u203a Forward \u203a High Punch (H)')
+  assert.equal(commandText('BF1',saved,'keyboard',-1),'Back \u203a Forward \u203a High Punch (H)')
   assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'□ , □ , △')
   const {g,p}=setup()
-  for (const k of ['d','a','h']) step(g,{p1:readActions({[k]:true},saved)})
+  for (const k of ['a','d','h']) step(g,{p1:readActions({[k]:true},saved)})
   assert.equal(p.action.move.id,'fireball')
+  assert.deepEqual(readActions({'[':true},DEFAULT_P1),{throw:true})
+  assert.equal(commandText('T',DEFAULT_P1_CONTROLLER,'xbox'),'Forward Throw (RB)')
   assert.deepEqual(readActions({enter:true},DEFAULT_P1),{breaker:true})
   assert.deepEqual(readActions({z:true},{...saved,breaker:'z'}),{breaker:true})
 })
@@ -53,7 +56,7 @@ test('reject stale motions and nonboolean remote fields, keep short taps',()=>{
 })
 
 test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
-  for (const k of ['1','F2','B4','F4','D2']) for (const block of [false,true]) {
+  for (const k of ['1','F2','B4','F4','D1']) for (const block of [false,true]) {
     const {p,q,g}=setup()
     const m=books.red.normals[k]
     strike(p,m)
@@ -70,7 +73,7 @@ test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
     assert.equal(b-a,block?m.block:m.hit,k)
   }
   const {g,p,q}=setup('red',400)
-  step(g,{p1:{duck:true,attack2:true}})
+  step(g,{p1:{duck:true,attack1:true}})
   run(g,21)
   assert.ok(p.action && !p.action.contact)
   q.x=145
@@ -91,7 +94,7 @@ test('late confirmation cancels jab into dash and an air follow-up scales',()=>{
   assert.equal(q.combo.hits,2)
   assert.equal(q.health,94)
   run(g,20)
-  step(g,{p1:{duck:true,attack2:true},p2:{block:true,jump:true,attack1:true}})
+  step(g,{p1:{duck:true,attack1:true},p2:{block:true,jump:true,attack1:true}})
   run(g,26)
   assert.equal(q.juggle,2)
   assert.equal(p.counter.hits,3)
@@ -132,20 +135,20 @@ test('held buttons cannot repeat jumps, breakers, attacks or stale fireballs',()
   step(g,{p1:{jump:true},p2:{breaker:true}})
   run(g,100)
   assert.ok(p.grounded)
-  for(const k of ['moveRight','moveLeft','attack1']) step(g,{p1:{[k]:true}})
+  for(const k of ['moveLeft','moveRight','attack1']) step(g,{p1:{[k]:true}})
   run(g,13)
   assert.equal(g.shots.length,1)
   run(g,200)
   assert.equal(q.health,95)
   assert.equal(g.shots.length,0)
-  resolve(g,[{p,q,m:books.red.normals.D2}])
+  resolve(g,[{p,q,m:books.red.normals.D1}])
   step(g)
   assert.equal(q.breakers,3)
   step(g,{p2:{}})
   step(g,{p2:{breaker:true}})
   assert.equal(q.breakers,2)
   run(g,40)
-  resolve(g,[{p,q,m:books.red.normals.D2}])
+  resolve(g,[{p,q,m:books.red.normals.D1}])
   step(g)
   assert.equal(q.breakers,2)
 })
@@ -293,7 +296,7 @@ test('corner pressure gives the defender a gap and pushes the attacker back',()=
 test('twelfth airborne contact forces a landing and a single wake-up',()=>{
   const {g,p,q}=setup()
   for (let i=0;i<12;i++) {
-    resolve(g,[{p,q,m:i<2?books.red.normals.D2:books.red.normals[1]}])
+    resolve(g,[{p,q,m:i<2?books.red.normals.D1:books.red.normals[1]}])
     run(g,g.stop+2)
   }
   assert.ok(q.protect && q.vy>0)

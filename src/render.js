@@ -1,4 +1,4 @@
-import { renderFatal } from './fatal.js'
+import { renderFatal, drawScattergun } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
 import { active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
 import { drawProjectile } from './projectiles.js'
@@ -70,6 +70,18 @@ function fighter(ctx,g,p,debug) {
   circle(ctx,x,y,10.1,color)
   line(ctx,[[x+2*p.facing,y-2],[x+8*p.facing,y]],ink,3.8)
   line(ctx,[[x+3*p.facing,y-2],[x+8*p.facing,y]],'#fff',1.7)
+  const armed=id==='shotgunpellet' || id==='downshot' || id==='orangeharpoon'
+  if (armed) {
+    const age=p.action.frame-m.startup
+    const recoil=age>=0?Math.max(0,1-age/8):0
+    ctx.save()
+    ctx.translate(p.x,p.y)
+    ctx.scale(p.facing,1)
+    const drop=id==='downshot'
+    drawScattergun(ctx,drop?[10,-57-recoil*6]:[4-recoil*7,-48],
+      drop?[3,0-recoil*7]:[68-recoil*7,-41-recoil*9],age>=0 && age<4 && !p.action.pullTarget)
+    ctx.restore()
+  }
   if (p.dizzy) for(let i=0;i<3;i++) {
     const a=g.tick*.11+i*2.094
     circle(ctx,x+18*Math.cos(a),y-20+4*Math.sin(a),2.5,'#ffda55')
@@ -92,7 +104,7 @@ function fighter(ctx,g,p,debug) {
       p.status.seal?'#0f172a':p.status.haste?'#fb923c':'#bae6fd'
     for(let i=0;i<6;i++) circle(ctx,p.x+24*Math.sin(i+g.clock*.12),p.y-(i*13+g.clock)%78,3,tint)
   }
-  if (m?.special && p.action.frame<m.startup) {
+  if (!armed && m?.special && p.action.frame<m.startup) {
     const charge=p.action.frame/m.startup
     if (m.chargeStep) {
       circle(ctx,...arms[1][2],chargeRadius(p.action),'#111827')
@@ -184,7 +196,7 @@ function hud(ctx,g,p,index) {
 
 // Fit the highest fighter and the floor in the playfield. The HUD stays in screen space.
 export function arenaZoom(fighters) {
-  const top=fighters.filter(p=>p.health>0).reduce((y,p)=>Math.min(y,p.y-116),500)
+  const top=fighters.filter(p=>p.health>0).reduce((y,p)=>Math.min(y,p.y-101),500)
   const margin=fighters.filter(p=>!p.owner).length>2?151:82
   return Math.min(1,(500-margin)/Math.max(1,500-top))
 }

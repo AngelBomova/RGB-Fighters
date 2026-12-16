@@ -1,7 +1,7 @@
 import { books, nextFallSpeed, airLimit } from './moves.js'
 
 export const buttons = ['attack1','attack2','attack3','attack4']
-export const actions = ['moveLeft','moveRight','jump','duck','block',...buttons,'breaker']
+export const actions = ['moveLeft','moveRight','jump','duck','block',...buttons,'throw','breaker']
 export const direction = (keys, facing) => keys.duck ? 'D' :
   !!keys.moveLeft === !!keys.moveRight ? '' : !!keys.moveRight === (facing > 0) ? 'F' : 'B'
 
@@ -22,14 +22,17 @@ export function sample(p, keys, tick) {
     b.directions = b.directions.slice(-2)
   }
   const index = buttons.findIndex(key => keys[key] && !prev[key])
-  if (index >= 0) {
+  if (keys.throw && !prev.throw) {
+    b.attacks = p.grounded ? [{key:'T',tick}] : []
+    b.directions = []
+  } else if (index >= 0) {
     const [first,last] = b.directions
     const digit = String(index+1)
     const special = last && tick-first.tick <= 24 && tick-last.tick <= 9 &&
       books[p.color].specials.find(m => m.command === first.dir+last.dir+digit)
     const key = (p.grounded ? dir : 'J') + digit
     if (special) b.attacks = []
-    if (b.attacks.length < 3) b.attacks.push({key, special, tick})
+    if (b.attacks.length < 4) b.attacks.push({key, special, tick})
     b.directions = []
   }
   b.held = keys
@@ -62,8 +65,8 @@ export function nextAttack(p,tick,target) {
       path[path.length-1] = key[1]
       link = findLink()
     }
-    const normal=link || book.normals[key]
-    const juggle=!special && normal && p.grounded && target?.juggle && target.juggle<airLimit &&
+    const normal=key==='T' ? book.grab : link || book.normals[key]
+    const juggle=key!=='T' && !special && normal && p.grounded && target?.juggle && target.juggle<airLimit &&
       target.combo?.owner===p.id && Math.abs(p.x-target.x)<=normal.range+25
     const pull = special?.id === 'orangeharpoon' && p.tether
     if (tick-at > (juggle ? 46 : link ? 36 : special ? 16 : 9)) {
@@ -76,7 +79,7 @@ export function nextAttack(p,tick,target) {
       continue
     }
     if (a && !(pull && a.move.id==='orangeharpoon')) {
-      const juggleCancel=juggle && a.contact==='hit' && !a.move.special && !a.move.launch
+      const juggleCancel=juggle && a.move.id!=='throw' && a.contact==='hit' && !a.move.special && !a.move.launch
       if (!link && !juggleCancel && !(special && a.move.cancel && a.contact)) return
       const window = a.move.startup + (a.contact && !link?.gap ? 0 : a.move.active-1)
       if (a.frame < window + (link?.gap || 0)) return

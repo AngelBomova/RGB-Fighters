@@ -13,15 +13,15 @@ function advantage(m,block) {
   return signed(block?m.block:m.hit)
 }
 
-export default function MoveList({players,device,bindings,training,onTrain}) {
+export default function MoveList({players,device,bindings,pins,setPins,training,onTrain}) {
   const [index,select]=useState(0)
   const [tab,setTab]=useState(0)
   const panel=useRef(null)
   const p=players[index] || players[0]
   const book=books[p.color]
   const binds=bindings[index]
-  const commands=cmd=>commandText(cmd,binds,device,p.facing)
-  const rows=[Object.values(book.normals),book.strings,book.specials,book.finishers][tab]
+  const commands=cmd=>commandText(cmd,binds,device)
+  const rows=[[...Object.values(book.normals),book.grab],book.strings,book.specials,book.finishers][tab]
 
   useEffect(()=>{
     let frame,prev={},next=0
@@ -29,7 +29,12 @@ export default function MoveList({players,device,bindings,training,onTrain}) {
       if (key==='ArrowLeft' || key==='ArrowRight') {
         setTab(t=>(t+(key==='ArrowRight'?1:3))%4)
         panel.current.scrollTop=0
-      } else if (key==='ArrowUp' || key==='ArrowDown') panel.current.scrollBy(0,key==='ArrowUp'?-70:70)
+      } else if (key==='ArrowUp' || key==='ArrowDown' || key==='Pin') {
+        const buttons=[...panel.current.querySelectorAll('button')]
+        const i=buttons.indexOf(document.activeElement)
+        if (key==='Pin') buttons[Math.max(0,i)]?.click()
+        else buttons[Math.max(0,Math.min(buttons.length-1,i+(key==='ArrowUp'?-1:1)))]?.focus()
+      }
       else if (key==='PageDown' || key==='PageUp') select(i=>(i+1)%players.length)
       else return false
       return true
@@ -42,8 +47,8 @@ export default function MoveList({players,device,bindings,training,onTrain}) {
       if (pad) {
         const held=i=>pad.buttons[i]?.pressed
         const state={ArrowLeft:held(14)||pad.axes[0]<-.5,ArrowRight:held(15)||pad.axes[0]>.5,
-          ArrowUp:held(12)||pad.axes[1]<-.5,ArrowDown:held(13)||pad.axes[1]>.5,PageDown:held(5)}
-        for (const k of Object.keys(state)) if (state[k] && (!prev[k] || now>next)) {
+          ArrowUp:held(12)||pad.axes[1]<-.5,ArrowDown:held(13)||pad.axes[1]>.5,PageDown:held(5),Pin:held(0)}
+        for (const k of Object.keys(state)) if (state[k] && (!prev[k] || (k!=='Pin' && now>next))) {
           navigate(k)
           next=now+(prev[k]?120:330)
         }
@@ -56,9 +61,22 @@ export default function MoveList({players,device,bindings,training,onTrain}) {
     return ()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',keyDown)}
   },[players.length])
 
+  function pinButton(item) {
+    const id=[index,p.color,item.command].join('/')
+    const pinned=pins.some(pin=>pin.id===id)
+    const toggle=()=>setPins(current=>current.some(pin=>pin.id===id)
+      ? current.filter(pin=>pin.id!==id)
+      : current.length>=5?current:[...current,{id,index,color:p.color,name:item.name,command:item.command}])
+    return <button aria-pressed={pinned} aria-disabled={!pinned && pins.length>=5} onClick={toggle}
+      className={'rounded px-2 py-1 font-semibold '+(pinned?'bg-blue-700 text-white':pins.length>=5?'text-gray-400':'bg-blue-100 text-blue-900')}>
+      {pinned?'Unpin':'Pin to screen'}
+    </button>
+  }
+
   return <section className="mt-5 text-gray-900">
     <div className="flex flex-wrap items-center gap-2 mb-3">
       {players.map((f,i)=><button key={f.id} onClick={()=>select(i)} className={'capitalize px-3 py-1 rounded-lg font-semibold '+(i===index?'bg-blue-100':'bg-gray-100')}>{f.color}</button>)}
+      <span className="text-xs">{pins.length}/5 pinned {device!=='keyboard' && (device==='ps'?' (Cross to toggle)':' (A to toggle)')}</span>
       <span className="ml-auto text-xs">Combo Breaker <kbd className="bg-blue-100 rounded px-2 py-1">{label(binds.breaker,device)}</kbd></span>
     </div>
     <div className="flex gap-1 flex-wrap mb-2">
@@ -74,13 +92,21 @@ export default function MoveList({players,device,bindings,training,onTrain}) {
         {training && <p className="mt-3 text-sm">Close this list and select Fatal Error Practice to rehearse.</p>}
       </div>}
       {tab!==3 && <table className="w-full text-xs text-left whitespace-nowrap tabular-nums">
-        <thead className="sticky top-0 bg-slate-100"><tr>{['Move','Command','Damage','Type','Startup','Active','Recovery','Hit','Block'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
-        <tbody>{rows.flatMap((item,i)=>(item.hits || [item]).map((m,j)=>
+        <thead className="sticky top-0 bg-slate-100"><tr>{['Pin','Move','Command','Damage','Type','Startup','Active','Recovery','Hit','Block'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
+        <tbody>
+          {tab===0 && <tr>
+            <td className="p-1">{pinButton({name:'Combo Breaker',command:'breaker'})}</td>
+            <td className="p-2 font-medium">Combo Breaker</td>
+            <td className="px-2 text-blue-800">{commands('breaker')}</td>
+            <td colSpan={7}>Escape a juggle or a combo of two or more hits</td>
+          </tr>}
+          {rows.flatMap((item,i)=>(item.hits || [item]).map((m,j)=>
           <tr key={i+'-'+j} className={(i%2?'bg-slate-50 ':'')+(j?'':'border-t')}>
+            <td className="p-1">{!j && pinButton(item)}</td>
             <td className="py-2 px-2 font-medium">{item.hits?(j+1)+'. ':''}{m.name}{m.cancel?' *':''}</td>
             <td className="px-2 text-blue-800 font-medium">{j?'':commands(item.command)}</td>
             <td className="px-2">{m.chargeStep?m.damage+'+':m.ticks?m.ticks+' x '+m.drain:m.damage}</td>
-            <td className="px-2">{m.id==='pinkplus'?'Mixed':m.type}</td>
+            <td className="px-2">{m.id==='throw'?'High / Unblockable':m.id==='pinkplus'?'Mixed':m.type}</td>
             <td className="px-2">{m.startup}{m.hold?'+':''}{m.gap?' (+'+m.gap+')':''}</td>
             <td className="px-2">{m.channel?'Hold':m.travel?'Up to '+m.active:m.active}</td><td className="px-2">{m.recovery}</td>
             <td className="px-2">{advantage(m,false)}</td><td className="px-2">{advantage(m,true)}</td>

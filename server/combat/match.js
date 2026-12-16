@@ -1,6 +1,6 @@
 import { active, fatalHold, fatalDuration, fatalRange } from './moves.js'
 import { createBuffer, sample, nextAttack } from './input.js'
-import { nearest, physics, platforms, separate } from './arena.js'
+import { clampX, nearest, physics, platforms, separate } from './arena.js'
 import { pose } from './pose.js'
 import { cast, connects, projectiles } from './specials.js'
 import { interrupt, resolve, breaker, landThrow } from './hits.js'
@@ -148,7 +148,7 @@ function control(g,p) {
     p.grounded=p.ducking=false
   }
   if (!p.ducking) {
-    const speed=(p.status.boost?6:5)*(p.status.poison ? .75 : 1)*(p.status.goo ? .5 : 1)
+    const speed=(p.action?.move.chargeStep ? .4 : 1)*(p.status.boost?6:5)*(p.status.poison ? .75 : 1)*(p.status.goo ? .5 : 1)
     p.walk=(Number(!!keys.moveRight)-Number(!!keys.moveLeft))*speed
     p.drift=p.walk
     p.stride+=Math.abs(p.walk)*.065
@@ -306,12 +306,37 @@ export function step(g,inputs={}) {
   for (const p of playing) {
     if (p.tether && !playing.some(f=>f.id===p.tether)) p.tether=null
     control(g,p)
+    if (p.thrown?.grip) continue
     if (p.thrown) p.force=p.thrown.vx
     physics(g,p)
     if (p.thrown && p.grounded) landThrow(g,p)
     const a=p.action
     if (active(a) && a.move.travel && (p.x<=19 || p.x>=881))
       a.frame=a.move.startup+a.move.active-1
+  }
+  // Move the captured fighter with the thrower until release. A teammate
+  // interrupting the windup frees the victim before any damage is dealt.
+  for (const q of playing) {
+    const t=q.thrown
+    if (!t?.grip) continue
+    const p=playing.find(f=>f.id===t.owner)
+    if (!p?.action?.grip) {
+      q.thrown=null
+      q.stun=0
+      continue
+    }
+    p.action.grip=--t.grip
+    const dx=p.x+39*p.facing-q.x
+    q.x=clampX(q.x+dx*.32)
+    q.y=p.y
+    if (t.grip) continue
+    t.vx=p.facing*10
+    q.grounded=false
+    q.launchFloor=p.y
+    q.juggle=1
+    q.vy=-p.action.move.launch
+    q.downKind='fall'
+    g.sounds.push('kick')
   }
   // Pull after both players move so the stun lasts exactly 120 simulation ticks for either slot.
   for (const p of playing) {
@@ -343,8 +368,8 @@ export function step(g,inputs={}) {
   const contacts=[]
   for (const p of playing) {
     const a=p.action
-    if (!active(a)) continue
-    const targets=a.move.id==='monochromegrab'
+    if (!active(a) || (a.move.id==='throw' && a.contact)) continue
+    const targets=a.move.id==='monochromegrab' || a.move.id==='throw'
       ? [...g.fighters].sort((l,r)=>Math.abs(p.x-l.x)-Math.abs(p.x-r.x)) : g.fighters
     for (const q of targets) {
       if (q.team===p.team || q.health<=0 || a.victims.includes(q.id)) continue

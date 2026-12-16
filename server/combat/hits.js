@@ -11,22 +11,24 @@ export function interrupt(p) {
 }
 
 export function breaker(g,q) {
-  if (!q.buffer.breaker || !q.breakers || q.down || q.dizzy || q.blocking || q.action ||
+  if (q.thrown?.grip || !q.buffer.breaker || !q.breakers || q.down || q.dizzy || q.blocking || q.action ||
       !(q.juggle || (q.combo?.hits>=2 && (q.stun || q.status.freeze)))) return false
   const p=g.fighters.find(f=>f.id===q.combo?.owner)
   if (!p || p.health<=0) return false
   q.breakers--
   const dir=q.x>=p.x?1:-1
-  const mid=Math.max(102,Math.min(798,(p.x+q.x)/2))
+  const gap=Math.max(0,160-Math.abs(q.x-p.x))
   for (const f of [p,q]) {
     interrupt(f)
     f.combo=f.counter=f.pull=f.tether=null
     f.stun=f.blockstun=f.juggle=f.status.freeze=f.down=f.force=f.vy=0
     f.breakTime=18
     f.protect=23
-    f.x=mid+(f===q?dir:-dir)*80
-    f.y=g.ground
-    f.grounded=true
+    const sign=f===q?dir:-dir
+    const other=f===q?p:q
+    const room=Math.abs(other.x-clampX(other.x-sign*gap/2))
+    f.force=sign*(gap-room)*.2
+    f.breakerPose=f===q?'burst':'recoil'
   }
   g.shots=g.shots.filter(b=>b.owner!==p.id && b.owner!==q.id)
   g.sounds.push('reflect')
@@ -57,12 +59,13 @@ export function landThrow(g,q) {
   q.force=0
   damage(q,amount)
   const p=g.fighters.find(f=>f.id===owner)
-  if (p?.counter?.combo===combo) p.counter.damage+=amount
+  if (combo && p?.counter?.combo===combo) p.counter.damage+=amount
   g.effects.push({x:q.x,y:q.y-8,life:10,power:true,color:'#fff4ba'})
   g.sounds.push('hit')
 }
 
 function vulnerable({q,m,reflected}) {
+  if (m.id==='throw' && (!q.grounded || q.ducking || q.juggle || q.stun || q.status.freeze)) return false
   if (q.thrown || (q.action?.move.id==='monochromegrab' && q.action.frame<q.action.move.startup)) return false
   if (q.down || q.protect || q.phase || q.burrow || q.status.armor) return false
   if (active(q.action) && q.action.move.id==='rainbowball' && !reflected) return false
@@ -73,16 +76,17 @@ function vulnerable({q,m,reflected}) {
 export function resolve(g,contacts) {
   const hits=contacts.filter(vulnerable).map(c=>{
     const {q,p,m}=c
-    if (!c.projectile && active(q.action) && q.action.move.id==='parry' &&
+    if (m.id!=='throw' && !c.projectile && active(q.action) && q.action.move.id==='parry' &&
         (q.ducking? !['High','Overhead'].includes(m.type) : m.type!=='Low')) {
       return {p:q,q:p,m:q.action.move,counter:true}
     }
     return {...c,blocked:guards(q,m.type)}
   })
   for (const {p,q,m,blocked,projectile,counter} of hits) {
-    if (q.down || q.protect || q.health<=0) continue
+    if (q.down || q.protect || q.health<=0 || q.thrown) continue
+    if (m.id==='throw' && (!p.action || p.action.contact)) continue
     // Check the live chain here, including earlier contacts on this same tick.
-    const uppercut=m.command==='D2'
+    const uppercut=m.command==='D1'
     const uppercuts=q.combo?.uppercuts || 0
     if (uppercut && uppercuts>=uppercutLimit) continue
     if (p.action && !projectile) {
@@ -104,6 +108,16 @@ export function resolve(g,contacts) {
       q.health=0
       g.sounds.push('hit')
       return
+    }
+    if (m.id==='throw') {
+      interrupt(q)
+      q.blockstun=q.force=q.vy=0
+      q.stun=21
+      q.facing=-p.facing
+      q.thrown={owner:p.id,amount:m.damage,grip:20,style:p.color}
+      p.action.grip=20
+      p.force=0
+      continue
     }
     const prior=q.combo
     const hits=1+(prior?.hits || 0)

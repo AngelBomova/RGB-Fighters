@@ -33,7 +33,7 @@ export function useArena(enabled,config,restart,refs,events) {
       const k=e.key.toLowerCase()
       if (!Object.values(p1BindsRef.current).includes(k) && !Object.values(p2BindsRef.current).includes(k)) return
       e.preventDefault()
-      if (down) deviceRef.current='keyboard'
+      if (down && deviceRef.current!=='keyboard') { deviceRef.current='keyboard'; events.setPinDevice('keyboard') }
       keysPressed.current[k]=down
       capture()
     }

@@ -59,7 +59,7 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
         if (q.juggle && !used) { send(b,{breaker:true});used=true }
         if (state.tick%3===0) {
           const far=Math.abs(p.x-q.x)>48
-          send(a,far?{moveRight:q.x>p.x,moveLeft:q.x<p.x}:state.tick%2?{duck:true,attack2:true}:{})
+          send(a,far?{moveRight:q.x>p.x,moveLeft:q.x<p.x}:state.tick%2?{duck:true,attack1:true}:{})
         }
       })
     }

@@ -46,10 +46,10 @@ const cancel = { cancel: true }
 const down = { knockdown: 'fall' }
 const roll = { knockdown: 'roll' }
 const normals = {
-  1: move('Jab','jab','High',3,7,2,10,5,-2,58,3,cancel),
-  2: move('Cross','cross','Mid',5,11,3,14,4,-4,63,5,cancel),
-  3: move('Roundhouse','highKick','High',7,13,4,17,6,-5,74,12),
-  4: move('Shin kick','lowKick','Low',5,14,3,15,2,-6,67,7,cancel),
+  1: move('High punch','jab','High',3,7,2,10,5,-2,58,3,cancel),
+  2: move('Low punch','lowPunch','Low',5,11,3,14,4,-4,63,5,cancel),
+  3: move('High kick','highKick','High',7,13,4,17,6,-5,74,12),
+  4: move('Low kick','lowKick','Low',5,14,3,15,2,-6,67,7,cancel),
   F1: move('Step jab','straight','Mid',4,10,3,13,3,-3,67,4,cancel),
   F2: move('Driving fist','cross','Mid',6,13,3,16,5,-5,70,6,cancel),
   F3: move('Front kick','kick','Mid',6,14,4,16,5,-6,74,5,cancel),
@@ -58,8 +58,8 @@ const normals = {
   B2: move('Hammer fist','hammer','Overhead',7,21,3,19,4,-10,64,6,cancel),
   B3: move('Wheel kick','wheel','High',9,16,4,16,9,-10,78,12,{launch:25}),
   B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-  D1: move('Body poke','jab','Mid',2,6,2,10,10,-5,56,4),
-  D2: move('Uppercut','upper','Mid',12,12,5,18,9,-16,61,12,{launch:25}),
+  D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
+  D1: move('Uppercut','upper','High',12,12,5,18,9,-16,61,12,{launch:25}),
   D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
   D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
   J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
@@ -72,6 +72,10 @@ const normals = {
 // A strong hit confirm can replace a cancelable follow-up with a special.
 const links = {
   tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
+  blast: move('Blast fist','cross','Mid',9,11,4,20,6,-11,77,128,roll),
+  spin: move('Turning kick','wheel','High',5,10,3,14,6,-4,78,3),
+  thrust: move('Thrust kick','kick','Mid',8,11,4,18,6,-8,81,87),
+  chop: move('Axe drop','axe','Overhead',9,16,4,21,7,-12,78,18,down),
   drive: move('Blast kick','kick','Mid',9,11,4,20,6,-11,77,65,roll),
   cart: move('Cartwheel','cartwheel','Overhead',10,18,5,22,7,-13,79,52,down),
   shove: move('Palm thrust','straight','Mid',6,10,3,15,5,-3,74,58),
@@ -80,7 +84,7 @@ const links = {
   heel: move('Heel drop','axe','Overhead',9,20,4,21,7,-12,75,15,{...down,gap:5}),
   reap: move('Leg reap','sweep','Low',7,12,4,19,4,-10,80,20,down),
   lift: move('Rising knee','knee','Mid',6,11,4,13,6,-11,69,9,{launch:25}),
-  rise: move('Rising fist','upper','Mid',7,10,4,14,6,-12,67,7,{launch:25}),
+  rise: move('Rising fist','upper','High',7,10,4,14,6,-12,67,7,{launch:25}),
   flip: move('Flip kick','wheel','High',8,12,3,15,6,-10,77,10,{launch:25}),
   arc: move('Arc kick','wheel','High',8,12,3,17,6,-5,78,24),
   sting: move('Heel sting','lowKick','Low',4,10,3,15,1,-6,74,9,cancel),
@@ -89,7 +93,7 @@ const links = {
 
 // Route syntax: opening normal, then button:follow-up. Keep every prefix unambiguous.
 const routes = {
-  red: ['1 1:tap 2:drive','F3 3:cart','F2 F1:shove','2 1:body 4:reap','B1 2:hook 3:heel','B2 4:sting','3 1:body 2:shove'],
+  red: ['1 1:tap 2:blast','F3 3:cart','F2 F1:shove','2 1:body 4:reap','B1 2:hook 3:heel','B2 4:sting','3 1:body 2:shove','3 3:spin 3:thrust','1 2:body 3:spin 4:chop'],
   blue: ['1 2:body 3:lift','F1 1:tap 4:sting','B2 2:shove','4 3:heel','F3 1:hook','2 2:rise'],
   green: ['2 4:sting 1:shove','F1 3:arc','B1 4:reap','4 2:body 3:lift','F2 2:crush','1 4:sting 1:rise'],
   black: ['1 2:body 4:reap','B2 3:lift','F2 1:tap 2:crush','3 4:sting','B1 1:shove','2 3:body 4:flip'],
@@ -114,7 +118,7 @@ function special(command, id, name, type, damage, startup, active, recovery, coo
 const guard = { pose:'guard', range:0, hitstun:0, blockstun:0 }
 const specials = {
   red: [
-    special('FB1','fireball','Fireball','High',5,14,1,20,30,{speed:8}),
+    special('BF1','fireball','Fireball','High',5,14,1,20,30,{speed:8}),
     special('BF4','dash','Blazing dash','Unblockable',4,12,25,10,120,{pose:'straight',range:52,launch:25,push:7,travel:12}),
     special('DB2','fireanti','Flame halo','Unblockable',4,15,5,10,60,{pose:'upper',range:96,launch:25,push:6}),
   ],
@@ -124,22 +128,22 @@ const specials = {
     special('DB4','snowflake','Snowflake','High',3,12,1,16,30,{speed:10,radius:15}),
   ],
   green: [
-    special('DF1','poisonorb','Poison drain','Unblockable',0,32,1,25,150,{speed:12,push:0,hitstun:0,ticks:5,drain:1}),
+    special('BF1','poisonorb','Poison drain','Unblockable',0,32,1,25,150,{speed:12,push:0,hitstun:0,ticks:5,drain:1}),
     special('DD2','heal','Regenerate','Self',0,120,1,12,20,{...guard,channel:true}),
     special('DB3','greenarc','Toxic arc','Unblockable',4,26,1,21,90),
   ],
   black: [
-    special('BF2','blackball','Void seal','Mid',7,19,1,23,150,{launch:25}),
+    special('BF1','blackball','Void seal','Mid',7,19,1,23,150,{launch:25}),
     special('DB1','chargeball','Charged void','Mid',8,16,1,24,180,{hitstun:18,hold:'release',chargeStep:12.5}),
     special('DD4','haste','Time bend','Self',0,60,1,10,600,guard),
   ],
   white: [
     special('BF4','whiteball','Low light','Low',5,16,1,18,60,{speed:8}),
     special('DB2','whitedrop','Light drop','Overhead',8,22,1,21,180,{launch:25}),
-    special('DF1','tripleball','Triple ray','High',5,20,1,25,120,{speed:11}),
+    special('BF1','tripleball','Triple ray','High',5,20,1,25,120,{speed:11}),
   ],
   purple: [
-    special('FB2','purpleball','Amplify','High',4,16,1,19,60,{speed:12}),
+    special('BF1','purpleball','Amplify','High',4,16,1,19,60,{speed:12}),
     special('DD3','boost','Overdrive','Self',0,60,1,10,600,guard),
     special('BF4','purpleroll','Psychic roll','Low',6,12,120,14,120,{pose:'roll',range:39,travel:10,launch:25}),
   ],
@@ -149,22 +153,22 @@ const specials = {
     special('DF4','yellowwave','Rising current','Low',5,30,1,19,90,{launch:25}),
   ],
   orange: [
-    special('BF2','shotgunpellet','Scatter shot','Mid',4,18,1,23,120),
+    special('BF1','shotgunpellet','Scatter shot','Mid',4,18,1,23,120),
     special('DD3','downshot','Blast jump','Overhead',4,14,1,17,120),
     special('FB1','orangeharpoon','Harpoon / pull','Mid',2,14,1,18,180,{speed:14,radius:7,push:0,hitstun:6}),
   ],
   gray: [
-    special('FB1','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:86}),
+    special('BF1','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:86}),
     special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{pose:'wheel',range:112,push:22}),
     special('DB4','graypeak','Stone peak','Low',6,19,1,19,120,{range:64,hitstun:60}),
   ],
   brown: [
     special('BF3','brownshift','Earth shift','Mid',5,16,80,15,300,{range:31,travel:12,freeze:180}),
     special('DD2','armor','Stone skin','Self',0,60,1,12,900,guard),
-    special('DF1','browncolorball','Mimic','High',2,15,1,18,60,{speed:8}),
+    special('BF1','browncolorball','Mimic','High',2,15,1,18,60,{speed:8}),
   ],
   pink: [
-    special('DF1','pinkplus','Eight points','High',4,17,1,22,120),
+    special('BF1','pinkplus','Eight points','High',4,17,1,22,120),
     special('DB2','parry','Counter','Counter',7,7,30,16,60,{pose:'guard',launch:25,range:0}),
     special('DD4','pinkteleport','Mark / return','Unblockable',4,30,1,18,300,{range:72,launch:25}),
   ],
@@ -188,7 +192,7 @@ const specials = {
 export const roster = Object.keys(routes)
 export const books = Object.fromEntries(roster.map(color => {
   const strength = color === 'rainbow' ? 2 : color === 'monochrome' ? 1.5 : 1
-  const scale = (m,command) => ({...m, command, damage:Math.floor(m.damage*strength)})
+  const scale = (m,command) => ({...m, command, range:m.range+10, damage:Math.floor(m.damage*strength)})
   const base = Object.fromEntries(Object.entries(normals).map(([k,m]) => [k,scale(m,k)]))
   const strings = routes[color].map(route => {
     const [first,...rest] = route.split(' ')
@@ -198,7 +202,10 @@ export const books = Object.fromEntries(roster.map(color => {
     })]
     return { name:hits.at(-1).name, command:hits.map(m => m.command).join(' '), hits }
   })
-  return [color,{ normals:base, strings, specials:specials[color], finishers:[{name:finishers[color],hold:fatalHold,range:fatalRange}] }]
+  const throwDamage=color==='rainbow'?17:color==='monochrome'?13:9
+  const grab=move('Forward throw','grab','Unblockable',throwDamage,10,3,35,0,-15,49,0,
+    {command:'T',id:'throw',launch:14})
+  return [color,{ grab, normals:base, strings, specials:specials[color], finishers:[{name:finishers[color],hold:fatalHold,range:fatalRange}] }]
 }))
 export const active = action => !!action && action.frame >= action.move.startup &&
   action.frame < action.move.startup + action.move.active

@@ -103,6 +103,7 @@ export function cast(g,p,spawn) {
 export function connects(p,q,body,other) {
   const {move:m,explode}=p.action
   const dx=q.x-p.x,dy=q.y-p.y
+  if (m.id==='throw') return dx*p.facing>0 && dx*p.facing<=m.range+8 && Math.abs(dy)<18
   if (!m.special || ['dash','monochromegrab'].includes(m.id))
     return touches(body.strike,other.hurt)
   switch (m.id) {

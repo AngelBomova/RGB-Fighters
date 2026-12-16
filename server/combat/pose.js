@@ -14,6 +14,24 @@ function bend(a,b,length,side) {
   return [(a[0]+b[0])/2-dy*h,(a[1]+b[1])/2+dx*h]
 }
 
+// Windup lean, lift, victim rotation, release limb and target height.
+const throws={
+  red:       [-.42, 9, .46,'fist',56],
+  blue:      [ .25,22,-.72,'palm',36],
+  green:     [ .58, 4, .75,'knee',28],
+  black:     [-.65,42,1.35,'palm',66],
+  white:     [ .12,28,-1.1,'heel',62],
+  purple:    [-.32,17, .65,'heel',44],
+  yellow:    [ .38,12,-.48,'fist',75],
+  orange:    [-.22, 3, .28,'knee',48],
+  gray:      [ .68,32,1.55,'palm',20],
+  brown:     [-.55, 6,-.82,'fist',31],
+  pink:      [ .33,19,1.14,'heel',26],
+  transparent:[-.3,34,-1.6,'knee',64],
+  monochrome:[ .48,47,2.25,'fist',18],
+  rainbow:   [-.72,55,-2.7,'heel',76],
+}
+
 export function pose(p,tick) {
   const a=p.action, m=a?.move, name=m?.pose
   const air=!p.grounded, walk=p.walk || 0
@@ -45,12 +63,15 @@ export function pose(p,tick) {
     const wind=Math.sin(Math.PI*clamp(a.frame/m.startup))
     const swing=clamp((a.frame-m.startup+1)/m.active)
     const leg=['kick','highKick','lowKick','axe','wheel','cartwheel','sweep','knee','roll'].includes(name)
-    const rear=['cross','hammer','wheel','sweep','highKick','kick','backhand'].includes(name)
+    const rear=['lowPunch','cross','hammer','wheel','sweep','highKick','kick','backhand'].includes(name)
     const index=rear?0:1
     const extent=m.range > 130 && m.id!=='monochromegrab' ? 38 : m.range
     let height={High:60,Mid:36,Low:10,Overhead:44}[m.type] || 44
     if (m.command.startsWith('J')) height-=22
-    if (name==='upper') height=34+swing*50
+    if (name==='upper') height=39+swing*47
+    if (name==='jab' && m.type==='High') height=68
+    if (name==='highKick') height=71
+    if (name==='lowPunch') height=21
     if (name==='axe' || name==='hammer') height+=wind*39-swing*13
     if (name==='sweep') height=7
     if (name==='knee') height=31
@@ -73,7 +94,14 @@ export function pose(p,tick) {
         fists[1-index][0]+=shift
         if (!leg) feet[1][0]+=shift
       }
-      if (name==='upper') shoulder[1]-=reach*16
+      if (name==='lowPunch') {
+        shoulder[1]+=reach*25
+        pelvis[1]+=reach*13
+        fists[1]=mix(fists[1],[35,-38],reach)
+      }
+      if (name==='upper') shoulder[1]+=wind*10-reach*8
+      if (name==='highKick') shoulder[0]-=reach*10
+      if (name==='lowKick') shoulder[0]+=reach*9
       if (name==='sweep' || name==='roll') shoulder[1]+=reach*14
       const ends=leg?feet:fists
       const target=[extent,-height]
@@ -93,7 +121,40 @@ export function pose(p,tick) {
       limb={leg,index}
     }
   }
-  if (p.dizzy) {
+  if (['shotgunpellet','downshot','orangeharpoon'].includes(m?.id)) {
+    const recoil=a.frame<m.startup?0:clamp(1-(a.frame-m.startup)/8)
+    fists=m.id==='downshot'?[[11,-37-recoil*6],[6,-18-recoil*6]]:
+      [[23-recoil*7,-43],[46-recoil*7,-40-recoil*6]]
+    shoulder=[4-recoil*7,-58]
+  }
+  if (name==='grab' && a.grip!=null) {
+    const [lean,rise,,limb,height]=throws[p.color]
+    const t=1-a.grip/20
+    const wind=Math.sin(Math.PI*t)
+    const release=smooth((t-.6)/.4)*(1-smooth((a.frame-m.startup-22)/13))
+    angle=lean*wind
+    shoulder[0]+=release*9
+    fists=[[30,-44-rise*wind],[39,-52-rise*wind]]
+    if (limb==='heel' || limb==='knee') {
+      feet[0]=mix(feet[0],[limb==='heel'?68:38,-height],release)
+    } else {
+      fists[0]=mix(fists[0],[64,-height],release)
+      if (limb==='palm') fists[1]=mix(fists[1],[61,-height-12],release)
+    }
+    fists=fists.map((f,i)=>mix(f,[10+i*13,-54],smooth((a.frame-m.startup-22)/13)))
+  }
+  if (p.thrown?.grip) {
+    const [,rise,turn]=throws[p.thrown.style]
+    const t=1-p.thrown.grip/20
+    angle=turn*smooth(t)
+    lift=rise*Math.sin(t*Math.PI*.76)
+    fists=[[-19,-31],[27,-47]]
+    feet=[[-25,-10],[16,-5]]
+  } else if (p.thrown?.style) {
+    angle=throws[p.thrown.style][2]-(p.vy+14)*.13
+    lift=throws[p.thrown.style][1]*.68*clamp(-p.vy/14)
+    fists=[[-29,-53],[30,-43]]
+  } else if (p.dizzy) {
     shoulder[0]=8*Math.sin(tick*.21)+2*Math.sin(tick*1.7)
     shoulder[1]+=6+idle*3
     fists=[[-13,-23],[16,-20]]
@@ -109,7 +170,18 @@ export function pose(p,tick) {
       fists=[[-15-5*t,-42-36*t],[15+5*t,-42-36*t]]
     }
   } else if (p.breakTime) {
-    fists=[[-31,-54],[36,-55]]
+    const t=1-p.breakTime/18
+    const burst=Math.sin(Math.PI*t)
+    if (p.breakerPose==='burst') {
+      const spread=smooth(t*3)*(1-smooth((t-.55)/.45))
+      fists=[mix([17,-58],[-39,-59],spread),mix([5,-49],[56,-50],spread)]
+      feet[1]=[18+burst*14,-burst*22]
+      shoulder[1]+=9*(1-spread)
+    } else {
+      angle=-burst*.61
+      fists=[[-22,-42],[16,-38]]
+      feet[1]=[26,-burst*13]
+    }
   } else if (p.down || p.defeat) {
     const age=p.defeat ? p.defeat : knockdownFrames-p.down
     const impact=p.downKind==='landing' ? 1 : smooth(age/12)
