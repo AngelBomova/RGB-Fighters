@@ -1,4 +1,4 @@
-import { active } from './moves.js'
+import { active, airLimit, comboLimit } from './moves.js'
 import { clampX, land } from './arena.js'
 import { createBuffer } from './input.js'
 import { onSpecialHit } from './specials.js'
@@ -81,7 +81,6 @@ export function resolve(g,contacts) {
   })
   for (const {p,q,m,blocked,projectile,counter} of hits) {
     if (q.down || q.protect || q.health<=0) continue
-    if (q.dizzy) { g.finished=true; g.sounds.push('hit'); return }
     if (p.action && !projectile) {
       p.action.contact=blocked?'block':'hit'
       if (counter || m.travel) p.action.frame=m.startup+m.active-1
@@ -91,18 +90,26 @@ export function resolve(g,contacts) {
     g.effects.push({x:q.x-Math.sign(q.x-p.x)*12,y:q.y-({High:60,Low:10}[m.type] || 37),
       life:power?10:7,color:blocked?'#93c5fd':'#fff4ba',power:power && !blocked})
     if (blocked) {
-      if (m.damage) damage(q,Math.min(Math.max(0,q.health-1),Math.max(1,Math.floor(m.damage/4))))
+      if (m.damage>3) damage(q,Math.min(Math.max(0,q.health-1),Math.floor(m.damage/4)))
       q.blockstun=Math.max(q.blockstun,m.blockstun)
       impulse(p,q,Math.max(9,m.push*.5))
       g.sounds.push('block')
       continue
     }
+    // The match has already been decided. Let the winner continue to strike
+    // and cancel without knocking the dizzy target out of Fatal Error range.
+    if (q.dizzy) {
+      q.stun=m.hitstun || 12
+      q.reel=12
+      g.sounds.push('hit')
+      continue
+    }
     const prior=q.combo
     const hits=1+(prior?.hits || 0)
-    const percent=Math.max(25,100-10*(hits-1))
+    const percent=Math.max(10,100-12*(hits-1))
     const scaled=m.damage*percent*(p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)
     const amount=Math.min(q.form || q.health,Math.max(m.damage?1:0,Math.floor(scaled/100)))
-    const throwing=m.id==='monochromegrab' && hits<10 && q.juggle<5
+    const throwing=m.id==='monochromegrab' && hits<comboLimit && q.juggle<airLimit-1
     if (!throwing) damage(q,amount)
     g.sounds.push('hit')
     if (m.id==='poisonorb') { onSpecialHit(g,p,q,m); continue }
@@ -112,23 +119,24 @@ export function resolve(g,contacts) {
     q.stun=Math.max(1,m.hitstun-2*Math.max(0,hits-3))
     q.combo={owner:p.id,hits,damage:(prior?.damage || 0)+(throwing?0:amount)}
     if (hits>=2) p.counter={...q.combo,combo:q.combo,ttl:68}
-    impulse(p,q,m.push)
+    impulse(p,q,q.juggle ? Math.min(3,m.push*.25) : m.push)
     if (throwing) {
       q.x=clampX(p.x+p.facing*m.range)
       q.y=p.y
       q.thrown={amount,owner:p.id,vx:22*p.facing,combo:q.combo}
     }
     if (m.special) onSpecialHit(g,p,q,m)
-    if (hits>=10 || q.juggle>=5) {
+    if (hits>=comboLimit || q.juggle>=airLimit-1) {
       q.status.freeze=q.stun=0
       q.downKind='fall'
       if (q.grounded) land(q)
-      else { q.juggle=6; q.vy=Math.max(10,q.vy); q.protect=30 }
+      else { q.juggle=airLimit; q.vy=Math.max(10,q.vy); q.protect=120 }
     } else if (!q.grounded || m.launch || q.juggle) {
+      if (!q.juggle) q.launchFloor=Math.min(g.ground,Math.max(p.y,q.y))
       q.juggle++
       q.grounded=false
       q.downKind='fall'
-      q.vy=-Math.max(3,(m.launch || 15)-2*(q.juggle-1))
+      q.vy=m.launch ? -Math.max(13,m.launch-1.5*(q.juggle-1)) : -Math.max(7,10-q.juggle*.25)
     } else if (m.knockdown) {
       q.downKind=m.knockdown
       land(q)

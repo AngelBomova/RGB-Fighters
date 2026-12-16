@@ -65,6 +65,14 @@ export default function MoveList({players,device,bindings,training,onTrain}) {
       {tabs.map((t,i)=><button key={t} onClick={()=>{setTab(i);panel.current.scrollTop=0}} className={'px-3 py-2 rounded-lg text-sm '+(tab===i?'bg-slate-900 text-white':'bg-gray-100')}>{t}</button>)}
     </div>
     <div className="overflow-auto rounded-xl border" style={{maxHeight:'39vh'}} ref={panel}>
+      {tab===3 && <div className="p-6 bg-slate-950 text-white">
+        <p className="text-xs font-bold tracking-widest text-red-400">FATAL ERROR</p>
+        <h3 className="text-2xl font-bold my-2">{rows[0].name}</h3>
+        <p>During Checkmate, stand next to the dizzy opponent and hold Block
+          <kbd className="mx-2 px-2 py-1 rounded bg-white text-slate-900">{label(binds.block,device)}</kbd>
+          for {rows[0].hold/60} seconds.</p>
+        {training && <p className="mt-3 text-sm">Close this list and select Fatal Error Practice to rehearse.</p>}
+      </div>}
       {tab!==3 && <table className="w-full text-xs text-left whitespace-nowrap tabular-nums">
         <thead className="sticky top-0 bg-slate-100"><tr>{['Move','Command','Damage','Type','Startup','Active','Recovery','Hit','Block'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
         <tbody>{rows.flatMap((item,i)=>(item.hits || [item]).map((m,j)=>

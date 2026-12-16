@@ -1,3 +1,4 @@
+import { isBoss } from './access.js'
 import { active, knockdownFrames } from './moves.js'
 
 const clamp = x => Math.min(1,Math.max(0,x))
@@ -93,11 +94,20 @@ export function pose(p,tick) {
     }
   }
   if (p.dizzy) {
-    shoulder[0]=8*Math.sin(tick*.21)+2*Math.sin(tick*1.7)
+    shoulder[0]=-17*(p.reel || 0)/12+8*Math.sin(tick*.21)+2*Math.sin(tick*1.7)
     shoulder[1]+=6+idle*3
     fists=[[-13,-23],[16,-20]]
   } else if (p.victory) {
-    fists=[[-10,-84],[17,-85]]
+    const t=smooth(p.victory/28)
+    pelvis=[0,-36]
+    if (isBoss(p.color)) {
+      const bow=t*(1-.85*smooth((p.victory-70)/26))
+      shoulder=[26*Math.sin(bow*1.22),-36-26*Math.cos(bow*1.22)]
+      fists=[[-9,-30],[12+bow*9,-44+bow*6]]
+    } else {
+      shoulder=[0,-61-idle]
+      fists=[[-15-5*t,-42-36*t],[15+5*t,-42-36*t]]
+    }
   } else if (p.breakTime) {
     fists=[[-31,-54],[36,-55]]
   } else if (p.down || p.defeat) {
@@ -113,12 +123,20 @@ export function pose(p,tick) {
     if (p.juggle) feet=[[-14,-8],[24,-2]]
   }
   const head=[shoulder[0]+3,shoulder[1]-12]
+  if (p.victory && isBoss(p.color)) {
+    head[0]=shoulder[0]*1.5
+    head[1]=shoulder[1]+(shoulder[1]+36)*.5
+  }
   const world=([x,y])=>{
     const [u,v]=turn([x,y+37],angle)
     return [p.x+u*p.facing,p.y+v-37-lift]
   }
   const arms=fists.map((end,i)=>{
     const start=i?shoulder:[shoulder[0]-7,shoulder[1]+2]
+    if (p.victory && !isBoss(p.color)) {
+      const t=smooth(p.victory/28),dir=i?1:-1
+      return [[dir*6,shoulder[1]],[dir*(19+11*t),-49-12*t],end].map(world)
+    }
     const joint=bend(start,end,16,end[0]<start[0]?-1:1)
     return [start,joint,end].map(world)
   })

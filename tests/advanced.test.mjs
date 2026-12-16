@@ -92,12 +92,12 @@ test('late confirmation cancels jab into dash and an air follow-up scales',()=>{
   assert.equal(q.health,94)
   run(g,20)
   step(g,{p1:{duck:true,attack2:true},p2:{block:true,jump:true,attack1:true}})
-  run(g,15)
+  run(g,26)
   assert.equal(q.juggle,2)
   assert.equal(p.counter.hits,3)
   assert.equal(q.health,85)
   assert.ok(!q.action && !q.blocking)
-  run(g,110)
+  run(g,130)
   assert.ok(q.grounded && !q.down && !q.combo && !p.counter)
 })
 test('a string gap allows defense, true links do not',()=>{
@@ -114,8 +114,8 @@ test('a string gap allows defense, true links do not',()=>{
 test('hard combo limit, wake protection and grounded escape',()=>{
   const {g,p,q}=setup()
   q.health=500
-  for(let i=0;i<14;i++) resolve(g,[{p,q,m:books.red.normals[1]}])
-  assert.equal(p.counter.hits,10)
+  for(let i=0;i<18;i++) resolve(g,[{p,q,m:books.red.normals[1]}])
+  assert.equal(p.counter.hits,16)
   assert.ok(q.down)
   const hp=q.health
   run(g,g.stop+44)
@@ -290,14 +290,14 @@ test('corner pressure gives the defender a gap and pushes the attacker back',()=
   assert.equal(q.health,100-blocks)
 })
 
-test('sixth airborne contact forces a landing and a single wake-up',()=>{
+test('twelfth airborne contact forces a landing and a single wake-up',()=>{
   const {g,p,q}=setup()
-  for (let i=0;i<6;i++) {
+  for (let i=0;i<12;i++) {
     resolve(g,[{p,q,m:books.red.normals.D2}])
     run(g,g.stop+2)
   }
   assert.ok(q.protect && q.vy>0)
-  run(g,12)
+  run(g,60)
   assert.ok(q.down)
   run(g,65)
   assert.ok(!q.stun && !q.down && !q.juggle && !q.combo)

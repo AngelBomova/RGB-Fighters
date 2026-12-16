@@ -1,4 +1,4 @@
-import { selectionColors, allColors } from '../combat/access.js';
+import { selectionColors, allRegularColors, forcedColor } from '../combat/access.js';
 import express from 'express';
 import pool from '../db.js';
 import { verifyToken } from '../middleware/auth.js';
@@ -11,7 +11,7 @@ const SPECIAL_ACHIEVEMENTS = ['online:rainbow'];
 const FULL_ACHIEVEMENTS = [...OFFLINE_ACHIEVEMENTS, ...SPECIAL_ACHIEVEMENTS];
 
 const defaultAchievementsForUsername = (username) => {
-  if (username === 'Server Owner' || username === 'Jinxy' || username === 'Austin7') return FULL_ACHIEVEMENTS;
+  if (forcedColor(username) || username === 'Server Owner' || username === 'Jinxy' || username === 'Austin7') return FULL_ACHIEVEMENTS;
   if (username === 'Sebas') return OFFLINE_ACHIEVEMENTS;
   return [];
 };
@@ -61,7 +61,7 @@ router.post('/ladder', verifyToken, async (req, res) => {
 
 export async function unlockedFighter(userId, username, color) {
   if (!selectionColors(username).includes(color)) return false;
-  if (allColors(username) || (color !== 'brown' && color !== 'pink')) return true;
+  if (allRegularColors(username) || (color !== 'brown' && color !== 'pink')) return true;
   const { rows } = await pool.query('SELECT achievement_key FROM achievements WHERE user_id = $1', [userId]);
   const keys = new Set([...defaultAchievementsForUsername(username), ...rows.map(r => r.achievement_key)]);
   if (!OFFLINE_ACHIEVEMENTS.every(key => keys.has(key))) return false;

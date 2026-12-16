@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMatch, step, fixedClock, snapshot } from '../server/combat/match.js'
+import { createMatch, step, fixedClock, snapshot, practiceFatal, newRound } from '../server/combat/match.js'
 import { books, roster, active } from '../server/combat/moves.js'
 import { stages } from '../server/combat/arena.js'
 import { arenaZoom } from '../src/render.js'
@@ -119,7 +119,7 @@ test('stance matrix, crouch evasion and same-tick trades',()=>{
     step(g,{p1:key('1'),p2:defense})
     advance(g,6)
     assert.equal(p.health,defense.attack1?97:100)
-    assert.equal(q.health,defense.block?99:p.health)
+    assert.equal(q.health,p.health)
     assert.equal(q.blockstun,defense.block?9:0)
   }
 })
@@ -141,7 +141,7 @@ test('breakers require a combo, consume one edge and persist between rounds',()=
   advance(g,120)
   assert.equal(g.fighters[1].breakers,0)
 })
-test('checkmate is 420 ticks or one hit, with only one result',()=>{
+test('checkmate allows ordinary hits until the 420-tick deadline, with only one result',()=>{
   for(const hit of [true,false]) {
     const {g,q}=duel()
     g.rounds[0]=1
@@ -153,6 +153,15 @@ test('checkmate is 420 ticks or one hit, with only one result',()=>{
     assert.equal(g.phase,'checkmate')
     assert.ok(q.dizzy && !q.blocking && q.grounded)
     step(g)
+    if (hit) {
+      assert.ok(q.reel && q.dizzy && q.health===1)
+      assert.equal(g.phase,'checkmate')
+      step(g,{p1:{}})
+      step(g,{p1:key('1')})
+      advance(g,9)
+      assert.ok(q.reel && q.dizzy && q.health===1)
+      advance(g,430)
+    }
     assert.equal(g.phase,'defeat')
     advance(g,500)
     assert.equal(g.phase,'over')
@@ -178,14 +187,14 @@ test('seeded CPU matches make contact and complete on all maps and levels',()=>{
   }
 })
 
-test('exclusive accounts, full access and guest slots have distinct selection pools',()=>{
+test('exclusive accounts, regular access and guest slots have distinct selection pools',()=>{
   for (const user of ['Rainbow','Transparent','Monochrome']) {
     assert.equal(forcedColor(user),user.toLowerCase())
     assert.deepEqual(selectionColors(user),[user.toLowerCase()])
     assert.deepEqual(selectionColors(user,false),selectionColors())
   }
   for (const user of ['Angel','Server Owner','Sebas','Austin7','Jinxy']) {
-    assert.deepEqual(selectionColors(user),roster)
+    assert.deepEqual(selectionColors(user),roster.slice(0,11))
     assert.equal(forcedColor(user),undefined)
   }
   for (const user of ['Guest','Angel1','__proto__',undefined]) {
@@ -236,7 +245,7 @@ test('unique commands and true air catches after every popup string, B3 and D2',
       assert.equal(q.vy,-25,label)
       advance(g,g.stop+26)
       step(g,{p1:key('1'),p2:{block:true,jump:true}})
-      advance(g,7)
+      advance(g,16)
       assert.equal(q.juggle,2,label)
       assert.equal(p.counter?.hits,r.hits.length+1,label)
       assert.ok(Number.isInteger(p.counter.damage))
@@ -244,13 +253,13 @@ test('unique commands and true air catches after every popup string, B3 and D2',
   }
 })
 
-test('normal and projectile chip is whole, visible and nonlethal',()=>{
-  for (const m of [books.red.normals.D1,books.red.normals.D2,books.red.specials[0]]) {
+test('attacks of three or less never chip, larger hits deal whole nonlethal chip',()=>{
+  for (const m of [books.red.normals.D1,books.red.normals[1],books.blue.specials[2],books.yellow.specials[0],books.red.normals.F1,books.red.normals.D2,books.red.specials[0]]) {
     const {p,q,g}=duel()
     q.blocking=true
     for (let i=1;i<=120;i++) {
       resolve(g,[{p,q,m}])
-      assert.equal(q.health,Math.max(1,100-i*Math.max(1,Math.floor(m.damage/4))))
+      assert.equal(q.health,Math.max(1,100-i*Math.floor(m.damage/4)))
     }
   }
   const {p,q,g}=duel()
@@ -373,5 +382,90 @@ test('Gray can walk through hammer swings, and Monochrome deals throw damage on 
     advance(g,40)
     assert.equal(q.health,escape?100:83)
     assert.ok(q.grounded && !q.thrown)
+  }
+})
+
+test('early, mid-flight and late D2 follow-ups connect under platforms across all stages',()=>{
+  for (const stage in stages) for (const delay of [0,8,16,22,28,34]) {
+    const {g,p,q}=duel('red',43,stage)
+    p.x=410
+    q.x=453
+    step(g,{p1:key('D2')})
+    advance(g,11+delay)
+    step(g,{p1:key('1')})
+    for(let i=0;i<55 && q.juggle===1;i++) step(g)
+    assert.equal(q.juggle,2,stage+' delay '+delay)
+  }
+})
+
+test('an uppercut starts a 12-contact air chain, scales per hit and forces a landing',()=>{
+  const {g,p,q}=duel()
+  for(let i=0;i<185;i++) {
+    step(g,{p1:i===0?key('D2'):i>11 && i%5===0?key('1'):{}})
+  }
+  assert.equal(p.counter.hits,12)
+  assert.equal(p.counter.damage,25)
+  assert.equal(q.health,75)
+  assert.ok(q.down)
+  const d=duel()
+  for (const damage of [20,17,15,12,10,8,5,3,2,2]) {
+    const hp=d.q.health
+    resolve(d.g,[{p:d.p,q:d.q,m:{...books.red.normals[2],damage:20}}])
+    assert.equal(hp-d.q.health,damage)
+  }
+})
+
+test('Fatal Error needs proximity and 180 continuous block ticks, then resets a practice drill',()=>{
+  const {g}=duel()
+  g.config.practiceDummy=true
+  practiceFatal(g)
+  const [p,q]=g.fighters
+  p.x=100
+  step(g,{p1:{block:true}})
+  advance(g,480)
+  assert.equal(g.phase,'checkmate')
+  p.x=q.x-44
+  advance(g,179)
+  assert.equal(p.fatalHold,179)
+  step(g,{p1:[{},{block:true}]})
+  assert.equal(p.fatalHold,1)
+  advance(g,178)
+  assert.equal(g.phase,'checkmate')
+  step(g)
+  assert.equal(g.phase,'fatal')
+  assert.ok(g.sounds.includes('fatal_error'))
+  advance(g,300)
+  assert.equal(g.phase,'defeat')
+  assert.ok(p.victory)
+  advance(g,144)
+  assert.equal(g.phase,'checkmate')
+  assert.equal(g.fatal,null)
+  newRound(g,true)
+  assert.equal(g.phase,'fight')
+  assert.ok(!g.drill && !g.fatal)
+})
+
+test('every finisher runs for both player slots, preserves results and serializes its timeline',()=>{
+  for(const color of roster) for(const slot of [0,1]) {
+    const {g}=duel()
+    const actor=g.fighters[slot],other=g.fighters[1-slot]
+    actor.color=color
+    g.rounds[slot]=1
+    other.health=0
+    step(g)
+    step(g,{[actor.id]:{block:true}})
+    advance(g,179)
+    assert.equal(books[color].finishers.length,1)
+    assert.equal(g.phase,'fatal')
+    const copy=JSON.parse(JSON.stringify(snapshot(g)))
+    assert.deepEqual(copy.fatal,{actor:actor.id,target:other.id,color})
+    assert.equal(copy.remaining,300)
+    advance(g,299)
+    assert.equal(g.phase,'fatal')
+    advance(g,145)
+    assert.equal(g.phase,'over')
+    assert.ok(actor.victory && other.defeat)
+    assert.equal(g.rounds[slot],2)
+    assert.equal(g.winner,slot+1)
   }
 })

@@ -11,6 +11,11 @@ import { setTimeout as wait } from 'node:timers/promises'
 const root=mkdtempSync(join(tmpdir(),'rgb-ui-'))
 const server=createServer((req,res)=>{
   const path=req.url==='/'?'/index.html':req.url
+  if (/^\/(server\/combat\/[a-z]+|src\/(render|projectiles|fatal))\.js$/.test(path)) {
+    res.setHeader('Content-Type','text/javascript')
+    res.end(readFileSync('.'+path))
+    return
+  }
   if (!/^\/(assets\/[\w.-]+|index.html)$/.test(path)) { res.writeHead(404).end();return }
   try {
     const type={js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',wav:'audio/wav'}
@@ -90,8 +95,25 @@ try {
   await click('Special Moves')
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),3)
   await click('Finishing Moves')
+  assert.ok(await run('document.body.innerText.includes("Split Second")'))
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),0)
   await click('Close')
+  await click('Fatal Error Practice')
+  await press('i',true)
+  await press('i',false)
+  await wait(410)
+  await capture('checkmate')
+  await press('p',true)
+  await wait(3250)
+  await press('p',false)
+  assert.ok(await run("!document.body.innerText.includes('Move List')"),'Fatal Error did not begin')
+  await wait(1900)
+  await capture('fatal')
+  await wait(3530)
+  await capture('victory')
+  await wait(2100)
+  assert.ok(await run("document.body.innerText.includes('Move List')"),'Drill did not reset')
+  await click('End Fatal Error Practice')
   await click('Refresh')
   await wait(100)
   // Simulate the browser's standard Gamepad API, including Menu and D-pad edges.
@@ -152,15 +174,43 @@ try {
     await click('Practice')
     const cards=await run("[...document.querySelectorAll('button:not(:disabled) h2')].map(el=>el.textContent)")
     if (username==='Rainbow') assert.deepEqual(cards,['rainbow'])
-    else assert.equal(cards.length,14)
-    await click('Rainbow')
+    else {
+      assert.equal(cards.length,11)
+      assert.ok(!cards.some(c=>['rainbow','monochrome','transparent'].includes(c)))
+    }
+    const pick=username==='Rainbow'?'Rainbow':'Pink'
+    await click(pick)
     await click('Blue')
     await click('Default Stage')
     await click('Move List')
-    assert.ok(await run("document.querySelector('[role=dialog]').textContent.toLowerCase().includes('rainbow')"))
+    assert.ok(await run("document.querySelector('[role=dialog]').textContent.toLowerCase().includes('"+pick.toLowerCase()+"')"))
     await click('Close')
     await click('Exit')
   }
+  // Render from shared match snapshots at several beats for every color.
+  const gallery=await call('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:`(async()=>{
+    const {createMatch,practiceFatal,step,snapshot}=await import('/server/combat/match.js')
+    const {roster}=await import('/server/combat/moves.js')
+    const {render}=await import('/src/render.js')
+    const canvas=document.createElement('canvas')
+    const sheet=document.createElement('canvas')
+    sheet.width=1200; sheet.height=14*135
+    const ctx=sheet.getContext('2d')
+    for(const [row,color] of roster.entries()){
+      const game=createMatch({practiceDummy:true,humans:[{slot:'p1',team:1,color}],ai:[{slot:'dummy',team:2,color:color==='blue'?'red':color==='brown'?'brown':'blue',dummy:true}]})
+      practiceFatal(game)
+      for(let i=0;i<180;i++)step(game,{p1:{block:true}})
+      let col=0
+      for(let i=0;i<352;i++) {
+        if(i%12===0 || [88,128,180,218,346].includes(i)) render(canvas,snapshot(game),game.platforms,{},null)
+        if([88,128,180,218,346].includes(i))ctx.drawImage(canvas,240*col++,135*row,240,135)
+        step(game)
+      }
+    }
+    return sheet.toDataURL()
+  })()`})
+  assert.ok(gallery.result.value,gallery.exceptionDetails?.exception?.description)
+  writeFileSync(join(root,'gallery.png'),Buffer.from(gallery.result.value.split(',')[1],'base64'))
   assert.deepEqual(errors,[])
   console.log('Passed. Screenshots in',root)
   await call('Browser.close')

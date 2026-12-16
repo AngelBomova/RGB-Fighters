@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { io } from 'socket.io-client'
 import { setTimeout as delay } from 'node:timers/promises'
 
-test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {timeout:160000}, async t=>{
+test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {timeout:210000}, async t=>{
   const port=32000+Math.floor(Math.random()*10000)
   const base='http://127.0.0.1:'+port
   const server=spawn(process.execPath,['server/index.js'],{windowsHide:true,env:{...process.env,PORT:port,
@@ -48,10 +48,13 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
         const [p,q]=state.fighters
         const send=(client,inputs)=>setTimeout(()=>client.emit('input:send',{matchId,inputs}),latency)
         if (state.phase==='checkmate') {
+          const close=Math.abs(q.x-p.x)<=60
+          send(a,close?{block:true}:{moveRight:q.x>p.x,moveLeft:q.x<p.x})
           if (!cinematic) {
             cinematic=true
             b.emit('match:end',{matchId,p2Rounds:2})
           }
+          return
         } else if (state.phase!=='fight') return
         if (q.juggle && !used) { send(b,{breaker:true});used=true }
         if (state.tick%3===0) {
@@ -73,6 +76,7 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
     for (const path of ['match/end','match/state/'+matchId]) assert.equal((await post(path,fake)).status,404)
     const [[r1],[r2]]=await Promise.all(results)
     assert.ok(cinematic)
+    assert.ok([...streams[0].values()].some(s=>JSON.parse(s).phase==='fatal'))
     assert.equal(r1.winner,true)
     assert.equal(r2.winner,false)
     assert.equal(r1.newElo,latency?1040:1020)
@@ -103,21 +107,30 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
   // Deliberately send another color for each restricted account. Verify the
   // authoritative assignments, including boss and achievement-locked picks.
   for (const pair of [
-    [['Rainbow','red','rainbow'],['Angel','transparent','transparent']],
+    [['Rainbow','red','rainbow'],['Angel','brown','brown']],
     [['Monochrome','orange','monochrome'],['Server Owner','pink','pink']],
-    [['Transparent','blue','transparent'],['Sebas','rainbow','rainbow']],
-    [['Austin7','brown','brown'],['Jinxy','monochrome','monochrome']],
+    [['Transparent','blue','transparent'],['Sebas','pink','pink']],
+    [['Austin7','brown','brown'],['Jinxy','pink','pink']],
   ]) {
     const clients=[]
     for (const [username,character] of pair) {
       const data=await (await post('auth/register',{username,password:randomUUID()})).json()
       assert.ok(data.token,username)
+      if (['Transparent','Monochrome','Rainbow'].includes(username)) {
+        const response=await fetch(base+'/api/achievements',{headers:{Authorization:'Bearer '+data.token}})
+        const {achievements}=await response.json()
+        assert.equal(achievements.length,10)
+        assert.ok(achievements.includes('online:rainbow'))
+      }
       const s=io(base,{auth:{token:data.token},transports:['websocket']})
       sockets.push(s)
       clients.push(s)
       await once(s,'connect')
       s.on('char:selectStart',({matchId})=>{
-        s.emit('char:selected',{matchId,character})
+        if (username==='Angel') {
+          s.once('match:error',()=>s.emit('char:selected',{matchId,character}))
+          s.emit('char:selected',{matchId,character:'transparent'})
+        } else s.emit('char:selected',{matchId,character})
         s.emit('map:selected',{matchId,stage:'recursion'})
       })
     }

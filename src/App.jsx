@@ -1,4 +1,4 @@
-import { selectionColors, allColors, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
+import { selectionColors, allRegularColors, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
 import MoveList from './MoveList';
 import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, migrate } from './bindings';
@@ -264,6 +264,8 @@ const toggleFullscreen = async () => {
 
   useEffect(() => clearAllTimeouts, []);
 
+  const [fatalScene, setFatalScene] = useState(false);
+  const [inDrill, setInDrill] = useState(false);
   const [gameOver, setGameOver] = useState(false);
   const [roundWinnerText, setRoundWinnerText] = useState(null);
   const [matchWinnerText, setMatchWinnerText] = useState(null);
@@ -955,7 +957,7 @@ const toggleFullscreen = async () => {
   const hasBrownUnlocked = !!user && hasAllOfflineAchievements;
   const hasPinkUnlocked = !!user && hasAllOfflineAchievements && (Number(user?.wins) || 0) >= 50;
   const canUseColor = (color) => {
-    if (allColors(user?.username)) return true;
+    if (allRegularColors(user?.username)) return true;
     if (color === "brown") return hasBrownUnlocked;
     if (color === "pink") return hasPinkUnlocked;
     return true;
@@ -1125,17 +1127,23 @@ const toggleFullscreen = async () => {
   }, [menuStep, settingsOpen, gameConfig.stage, musicReady]);
 
   useEffect(() => {
+    if (fatalScene && menuStep==="playing") {
+      stopMusic();
+      return () => sfxAudioPoolRef.current.fatal_error?.forEach(audio => audio.pause());
+    }
     const nextMusic = menuStep === "playing" && !settingsOpen ? (gameConfig.stage || "default") : "menu";
     playMusic(nextMusic);
 
     return () => {
       if (currentMusicRef.current && currentMusicRef.current !== nextMusic) stopMusic();
     };
-  }, [menuStep, settingsOpen, gameConfig.stage, musicReady]);
+  }, [menuStep, settingsOpen, gameConfig.stage, musicReady, fatalScene]);
 
   useEffect(() => () => stopMusic(), []);
 
   const resetAll = () => {
+    setInDrill(false);
+    setFatalScene(false);
     setGameOver(false);
     setRoundWinnerText(null);
     setMatchWinnerText(null);
@@ -1362,6 +1370,8 @@ const toggleFullscreen = async () => {
     playSfx, openSettings:toggleMatchSettings,
     display: state => {
       const over = state.phase === "over";
+      setFatalScene(!!state.fatal);
+      setInDrill(!!state.drill);
       setGameOver(over || state.phase === "round");
       setMatchWinnerText(over ? "Team " + state.winner : null);
       setRoundWinnerText(state.winner ? "Team " + state.winner + " won the round" : "Draw");
@@ -2971,7 +2981,7 @@ const toggleFullscreen = async () => {
       <div className="fixed inset-0 overflow-hidden" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif' }}>
         <canvas ref={canvasRef} className="absolute inset-0" />
 
-        <GlobalSettingsButton />
+        {!fatalScene && <GlobalSettingsButton />}
         <MovesModal />
         <SettingsModal />
 
@@ -2992,7 +3002,7 @@ const toggleFullscreen = async () => {
           </div>
         )}
 
-        <div className="absolute bottom-2 left-6 z-40 flex items-center gap-3">
+        {(!fatalScene || inDrill) && <div className="absolute bottom-2 left-6 z-40 flex items-center gap-3">
           <button onClick={onExit} className="bg-white/80 backdrop-blur border border-gray-200 rounded-xl px-5 py-2 hover:bg-white transition">
             <span className="text-sm text-gray-800 font-light">Exit</span>
           </button>
@@ -3010,14 +3020,21 @@ const toggleFullscreen = async () => {
           
 
           {ladderLabel && <div className="bg-white/80 backdrop-blur border border-gray-200 rounded-xl px-4 py-2 text-sm font-light text-gray-800">{ladderLabel}</div>}
-        </div>
+          {mode === "practice" && <button
+            className="bg-gray-950 text-white border border-gray-600 rounded-xl px-4 py-2 text-sm font-bold"
+            onClick={() => practiceRefreshRef.current?.(!inDrill)}>
+            {inDrill ? "End Fatal Error Practice" : "Fatal Error Practice"}
+          </button>}
+        </div>}
 
         {showOverlay && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="bg-white/85 backdrop-blur rounded-3xl p-10 border border-gray-200 text-center max-w-xl mx-6">
+          <div className={fatalScene ? "absolute inset-x-0 bottom-3 flex justify-center" : "absolute inset-0 flex items-center justify-center"}>
+            <div className={fatalScene ? "bg-white/95 rounded-2xl p-2" : "bg-white/85 backdrop-blur rounded-3xl p-10 border border-gray-200 text-center max-w-xl mx-6"}>
+              {!fatalScene && <>
               <div className="text-3xl font-light text-gray-900 mb-2">{matchWinnerText ? `${winnerDisplayName} won the game` : `${roundWinnerText || "Round complete"}`}</div>
               <div className="text-sm text-gray-600 font-light mb-6">{matchWinnerText ? "Best of 3 complete." : "Next round starting..."}</div>
 
+              </>}
               <div className="flex gap-3 justify-center flex-wrap">
                 {(mode === "online" || mode === "online2v2") && matchWinnerText ? (
                   <div className="bg-gray-900 text-white rounded-2xl px-6 py-3">

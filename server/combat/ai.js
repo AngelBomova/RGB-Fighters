@@ -1,4 +1,4 @@
-import { books } from './moves.js'
+import { books, fatalRange } from './moves.js'
 import { nearest } from './arena.js'
 
 const skill = {
@@ -58,6 +58,10 @@ function travel(g,p,t,ai) {
 export function think(g,p) {
   const q=nearest(g,p)
   if (!q) return {}
+  if (g.phase==='checkmate') {
+    if (Math.abs(p.x-q.x)<=fatalRange) return {block:true}
+    return {[p.x<q.x?'moveRight':'moveLeft']:true}
+  }
   const ai=p.ai ||= {history:[],queue:[],next:0,jumpAt:0,held:{},bias:0}
   const s=skill[p.level] || skill.medium
   ai.history.push(read(g,p,q))

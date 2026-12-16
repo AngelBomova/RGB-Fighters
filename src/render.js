@@ -1,5 +1,6 @@
+import { renderFatal } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
-import { active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
+import { active, chargeDamage, chargeRadius, fatalHold, fatalRange } from '../server/combat/moves.js'
 import { drawProjectile } from './projectiles.js'
 
 function line(ctx,points,color,width) {
@@ -170,11 +171,13 @@ function hud(ctx,g,p,index) {
     const u=right?870:30,v=(g.fighters.filter(f=>!f.owner).length>2?172:104)+index*50
     ctx.globalAlpha=Math.min(1,p.counter.ttl/22)
     ctx.textAlign=right?'right':'left'
-    ctx.shadowColor='#020617';ctx.shadowBlur=5
-    ctx.fillStyle='#fff';ctx.font='italic 900 24px Arial'
-    ctx.fillText(p.counter.hits+' HITS',u,v)
-    ctx.font='bold 14px Arial'
-    ctx.fillText(p.counter.damage+' DAMAGE',u,v+17)
+    ctx.lineJoin='round';ctx.strokeStyle='#070c18';ctx.fillStyle='#fff'
+    ctx.lineWidth=6;ctx.font='italic 1000 29px Arial Black, Arial'
+    const hits=p.counter.hits+' HITS',damage=p.counter.damage+' DAMAGE'
+    ctx.strokeText(hits,u,v);ctx.fillText(hits,u,v)
+    ctx.lineWidth=5;ctx.font='1000 18px Arial Black, Arial'
+    ctx.fillStyle='#ffdf76'
+    ctx.strokeText(damage,u,v+22);ctx.fillText(damage,u,v+22)
     ctx.restore()
   }
 }
@@ -196,11 +199,17 @@ export function render(canvas,g,terrain,image,training) {
   const ctx=canvas.getContext('2d')
   const scale=Math.min(width/900,height/500)
   ctx.setTransform(1,0,0,1,0,0)
-  ctx.fillStyle='#020617';ctx.fillRect(0,0,width,height)
+  ctx.fillStyle=g.fatal?'#000':'#020617';ctx.fillRect(0,0,width,height)
   ctx.save()
   ctx.setTransform(scale,0,0,scale,(width-900*scale)/2,(height-500*scale)/2)
   ctx.beginPath();ctx.rect(0,0,900,500);ctx.clip()
   ctx.save()
+  if (g.fatal) {
+    renderFatal(ctx,g,fighter,paint)
+    ctx.restore()
+    ctx.restore()
+    return
+  }
   if (g.stop && g.effects.some(e=>e.power)) ctx.translate(g.tick%2?2:-2,1)
   if (image.complete && image.naturalWidth) ctx.drawImage(image,0,0,900,500)
   const zoom=arenaZoom(g.fighters)
@@ -234,6 +243,15 @@ export function render(canvas,g,terrain,image,training) {
   if (g.phase==='checkmate') {
     ctx.fillStyle='#fff';ctx.strokeStyle='#111827';ctx.lineWidth=6;ctx.font='italic 900 42px Arial'
     ctx.strokeText('CHECKMATE',450,60);ctx.fillText('CHECKMATE',450,60)
+    const q=g.fighters.find(f=>f.dizzy)
+    const winners=g.fighters.filter(f=>f.health>0 && f.team===g.winner)
+    const close=winners.some(f=>f.grounded && f.y===q.y && Math.abs(f.x-q.x)<=fatalRange)
+    const held=Math.max(0,...winners.map(f=>f.fatalHold || 0))
+    ctx.fillStyle='#060b19ed';ctx.fillRect(282,72,336,42)
+    ctx.fillStyle='#fff';ctx.font='900 14px Arial'
+    ctx.fillText(close?'FATAL ERROR   /   HOLD BLOCK 3s':'FATAL ERROR   /   MOVE CLOSER',450,94,310)
+    ctx.fillStyle='#4b5563';ctx.fillRect(294,101,312,6)
+    ctx.fillStyle='#ffcb45';ctx.fillRect(294,101,312*held/fatalHold,6)
   } else if (g.phase==='countdown') {
     ctx.fillStyle='#ffffffe5';ctx.fillRect(370,190,160,120)
     ctx.fillStyle='#111827';ctx.font='bold 58px Arial'
@@ -243,7 +261,7 @@ export function render(canvas,g,terrain,image,training) {
     ctx.fillStyle='#111827';ctx.font='bold 20px Arial'
     ctx.fillText(String(Math.ceil(g.time/60)),450,42)
   }
-  if (training?.frames) {
+  if (training?.frames && g.phase==='fight') {
     const [p,q]=g.fighters,m=p.lastMove
     ctx.fillStyle='#091329e6';ctx.fillRect(268,18,364,48)
     ctx.fillStyle='white';ctx.font='bold 12px monospace'

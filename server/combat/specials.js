@@ -1,3 +1,4 @@
+import { isBoss } from './access.js'
 import { nearest, clampX } from './arena.js'
 import { touches } from './pose.js'
 import { active, roster, chargeDamage, chargeRadius } from './moves.js'
@@ -137,7 +138,7 @@ export function onSpecialHit(g,p,q,m) {
       break
     case 'browncolorball':
       if (p.color!=='brown') break
-      if (q.color==='brown') p.health=Math.min(p.maxHealth,p.health+5)
+      if (q.color==='brown' || isBoss(q.color)) p.health=Math.min(p.maxHealth,p.health+5)
       else { p.form=5; p.color=q.color; p.hex=q.hex }
       break
   }
@@ -162,7 +163,7 @@ export function projectiles(g,poses,contacts) {
     if (!p || b.life--<=0) continue
     if (b.type==='greenresidue') {
       for (const q of g.fighters) {
-        if (q.team===p.team || !q.grounded || Math.abs(q.x-b.x)>60 || Math.abs(q.y-b.y)>16) continue
+        if (q.dizzy || q.team===p.team || !q.grounded || Math.abs(q.x-b.x)>60 || Math.abs(q.y-b.y)>16) continue
         q.status.goo=14
         if (b.life%60===0 && !q.protect && !q.down && !q.status.armor) q.health-=2
       }

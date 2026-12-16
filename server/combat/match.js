@@ -1,4 +1,4 @@
-import { active } from './moves.js'
+import { active, fatalHold, fatalDuration, fatalRange } from './moves.js'
 import { createBuffer, sample, nextAttack } from './input.js'
 import { nearest, physics, platforms, separate } from './arena.js'
 import { pose } from './pose.js'
@@ -37,6 +37,8 @@ export function newRound(g,practiceReset=false) {
   g.phase=practiceReset?'fight':'countdown'
   g.remaining=240
   g.winner=null
+  g.fatal=null
+  g.drill=false
   const entries=[...g.config.humans,...g.config.ai]
   entries.forEach((entry,i)=>{
     const x=entries.length===2?[170,720][i]:[140,240,670,780][i]
@@ -95,7 +97,7 @@ function control(g,p) {
     p.phase=p.burrow=false
   }
   const old=p.action
-  const attack=nextAttack(p,g.clock-1)
+  const attack=nextAttack(p,g.clock-1,nearest(g,p))
   if (attack) {
     p.action=attack
     p.lastMove=attack.move
@@ -155,12 +157,19 @@ function control(g,p) {
 
 function finish(g) {
   g.phase='defeat'
-  g.remaining=42
+  g.remaining=g.fatal?144:96
+  g.effects=[]
+  g.stop=0
   g.shots=[]
   for (const p of g.fighters) {
     interrupt(p)
     p.dizzy=false
-    if (p.team===g.winner && p.health>0) p.victory=true
+    if (p.team===g.winner && p.health>0) {
+      p.victory=1
+      p.vy=p.force=p.landing=0
+      p.y=g.ground
+      p.grounded=true
+    }
     else if (!p.defeat) { p.defeat=1; p.health=0 }
   }
 }
@@ -176,13 +185,31 @@ function judge(g) {
     g.remaining=120
     return
   }
+  checkmate(g)
+}
+
+export function practiceFatal(g) {
+  if (!g.config.practiceDummy) return
+  newRound(g,true)
+  g.drill=true
+  g.winner=1
+  g.fighters[0].x=419
+  g.fighters[1].x=471
+  checkmate(g)
+}
+
+function checkmate(g) {
   g.phase='checkmate'
   g.remaining=420
+  g.effects=[]
+  g.stop=0
   g.shots=[]
   g.fighters=g.fighters.filter(p=>!p.owner)
   const loser=g.fighters.filter(p=>p.team!==g.winner).sort((a,b)=>(a.defeat || 0)-(b.defeat || 0))[0]
   for (const p of g.fighters) {
     interrupt(p)
+    if (p.form) { p.form=0; p.color='brown'; p.hex=p.originalHex }
+    p.fatalHold=0
     p.status={}
     p.flakes=[]
     p.cooldowns={}
@@ -199,6 +226,27 @@ function judge(g) {
   separate(g)
 }
 
+function checkFinish(g,playing) {
+  const q=g.fighters.find(f=>f.dizzy)
+  let holding=false
+  for (const p of playing) {
+    if (p.owner) continue
+    const close=p.grounded && Math.abs(p.x-q.x)<=fatalRange && p.y===q.y
+    p.fatalHold=close && p.blocking && p.buffer.held.block ? p.fatalHold+1 : 0
+    if (p.fatalHold) holding=true
+    if (p.fatalHold<fatalHold) continue
+    g.phase='fatal'
+    g.fatal={actor:p.id,target:q.id,color:p.color}
+    g.remaining=fatalDuration
+    g.shots=[]
+    g.effects=[]
+    g.stop=0
+    g.sounds.push('fatal_error')
+    return
+  }
+  if (!g.drill && --g.remaining<=0 && (!holding || g.remaining<=-fatalHold)) finish(g)
+}
+
 function trainingKeys(g,p) {
   const stance=g.training.guard
   const high=nearest(g,p)?.action?.move.type
@@ -209,6 +257,21 @@ function trainingKeys(g,p) {
 export function step(g,inputs={}) {
   if (g.phase==='over') return
   g.tick++
+  if (g.phase==='fatal') {
+    if (--g.remaining<=0) finish(g)
+    return
+  }
+  if (g.phase==='defeat') {
+    for (const p of g.fighters) {
+      if (p.victory) p.victory++
+      if (p.defeat) p.defeat=Math.min(44,p.defeat+1)
+    }
+    if (--g.remaining<=0) {
+      if (g.drill) practiceFatal(g)
+      else g.phase='over'
+    }
+    return
+  }
   for (const p of g.fighters) {
     if (p.health<=0) p.defeat=Math.min(44,(p.defeat || 0)+1)
     if (p.health<=0 && !p.grounded) physics(g,p)
@@ -220,11 +283,11 @@ export function step(g,inputs={}) {
       for (const keys of Array.isArray(changes)?changes:changes?[changes]:[]) sample(p,keys,g.clock)
     }
   }
-  if (g.phase==='countdown' || g.phase==='round' || g.phase==='defeat') {
+  if (g.phase==='countdown' || g.phase==='round') {
     for (const p of g.fighters) p.buffer={...createBuffer(),held:p.buffer.held}
     if (--g.remaining<=0) {
       if (g.phase==='round') newRound(g)
-      else g.phase=g.phase==='defeat'?'over':'fight'
+      else g.phase='fight'
     }
     return
   }
@@ -237,6 +300,11 @@ export function step(g,inputs={}) {
   }
   if (g.stop>0) { g.stop--; if (g.time<=0 && g.phase==='fight') judge(g); return }
   g.clock++
+  if (g.phase==='checkmate') {
+    const target=g.fighters.find(f=>f.dizzy)
+    if (target.reel) target.reel--
+    if (target.stun) target.stun--
+  }
   g.effects=g.effects.filter(e=>--e.life>0)
   for (const p of playing) {
     if (p.tether && !playing.some(f=>f.id===p.tether)) p.tether=null
@@ -303,7 +371,7 @@ export function step(g,inputs={}) {
   }
   g.fighters=g.fighters.filter(p=>!p.owner || p.health>0)
   if (g.phase==='checkmate') {
-    if (g.finished || --g.remaining<=0) finish(g)
+    checkFinish(g,playing)
   } else judge(g)
 }
 
@@ -322,7 +390,7 @@ export function snapshot(g) {
     for (const key of ['ai','buffer','cooldowns','lastMove','originalHex']) delete copy[key]
     return copy
   })
-  return {tick,clock,time,phase,remaining,winner,rounds,fighters,effects,stop,
+  return {tick,clock,time,phase,remaining,winner,rounds,fighters,effects,stop,fatal:g.fatal,drill:g.drill,
     shots:shots.map(b=>({type:b.type,x:b.x,y:b.y,vx:b.vx,color:b.color,radius:b.radius,
       width:b.width,height:b.height,delay:b.delay})),sounds:g.sounds.splice(0)}
 }

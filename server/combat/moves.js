@@ -2,14 +2,38 @@
 // measured from first contact, before cancels, late hits, status or air time.
 export const knockdownFrames = 44
 export const gravity = 1.2
-export const juggleGravity = .19
+export const airLimit = 12
+export const comboLimit = 16
+export const airGravity = hits => gravity + (hits ? .19 + (hits-1)*.045 : 0)
+export const nextFallSpeed = (vy,hits) => Math.min(hits?9:Infinity,vy+airGravity(hits))
+
+export const fatalHold = 180
+export const fatalDuration = 300
+export const fatalRange = 64
+const finishers = {
+  red:'Split Second', blue:'Cold Snap', green:'Acid Wash', black:'Critical Mass',
+  white:'X-Ray', purple:'Free Kick', yellow:'Solar Flare', orange:'Double Tap',
+  gray:'Overload', brown:'Identity Theft', pink:'Home Run', transparent:'Vanishing Act',
+  monochrome:'Dead Pixel', rainbow:'Spectrum Break',
+}
+
+// Use the same discrete trajectory for frame data and juggle timing.
+export function flightFrames(speed) {
+  let y=0, frames=0, vy=-speed
+  do {
+    vy=nextFallSpeed(vy,1)
+    y+=vy
+    frames++
+  } while (y<0)
+  return frames
+}
 
 export function move(name, pose, type, damage, startup, active, recovery, hit, block, range, push, options = {}) {
   const remaining = options.travel ? recovery : active - 1 + recovery
   const hitstun = Math.max(0, remaining + hit)
   const blockstun = Math.max(0, remaining + block)
   // First actionable frame after a launch from level ground, with no platforms.
-  const flight = options.launch ? Math.ceil(2 * options.launch / (gravity + juggleGravity) - 1) : 0
+  const flight = options.launch ? flightFrames(options.launch) : 0
   const lock = flight || options.knockdown ? flight + knockdownFrames :
     Math.max(hitstun, (options.freeze || 0) - 1)
   return { name, pose, type, damage, startup, active, recovery, hitstun, blockstun,
@@ -173,7 +197,7 @@ export const books = Object.fromEntries(roster.map(color => {
     })]
     return { name:hits.at(-1).name, command:hits.map(m => m.command).join(' '), hits }
   })
-  return [color,{ normals:base, strings, specials:specials[color], finishers:[] }]
+  return [color,{ normals:base, strings, specials:specials[color], finishers:[{name:finishers[color],hold:fatalHold,range:fatalRange}] }]
 }))
 export const active = action => !!action && action.frame >= action.move.startup &&
   action.frame < action.move.startup + action.move.active

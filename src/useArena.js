@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { createMatch, newRound } from '../server/combat/match.js'
+import { createMatch, newRound, practiceFatal } from '../server/combat/match.js'
 import { gameDriver } from './gameLogic.js'
 import { render } from './render.js'
 import classic from './assets/Background1.png'
@@ -37,7 +37,7 @@ export function useArena(enabled,config,restart,refs,events) {
       keysPressed.current[k]=down
       capture()
     }
-    practiceRefreshRef.current=()=>newRound(game,true)
+    practiceRefreshRef.current=(drill=false)=>drill?practiceFatal(game):newRound(game,true)
     const loop=now=>{
       const dt=last===undefined?0:now-last
       last=now

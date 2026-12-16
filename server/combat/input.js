@@ -1,4 +1,4 @@
-import { books } from './moves.js'
+import { books, nextFallSpeed, airLimit } from './moves.js'
 
 export const buttons = ['attack1','attack2','attack3','attack4']
 export const actions = ['moveLeft','moveRight','jump','duck','block',...buttons,'breaker']
@@ -13,6 +13,7 @@ export function createBuffer() {
 export function sample(p, keys, tick) {
   const b = p.buffer
   const prev = b.held
+  if (!keys.block) p.fatalHold=0
   const dir = direction(keys,p.facing)
   if (keys.breaker && !prev.breaker) b.breaker = true
   if (keys.jump && !prev.jump) b.jump = tick + 5
@@ -34,7 +35,19 @@ export function sample(p, keys, tick) {
   b.held = keys
 }
 
-export function nextAttack(p,tick) {
+// A player can dial the next strike during a launcher. Predict where the
+// falling opponent will be on its first active frame, without moving either fighter.
+function tooHigh(p,q,m) {
+  let y=q.y,vy=q.vy
+  for (let i=0;i<m.startup;i++) {
+    vy=nextFallSpeed(vy,q.juggle)
+    y+=vy
+  }
+  const height=m.type==='High'?56:m.type==='Low'?11:m.pose==='upper'?47:32
+  return p.y-y>height
+}
+
+export function nextAttack(p,tick,target) {
   const book = books[p.color]
   const b = p.buffer
   const a = p.action
@@ -49,8 +62,11 @@ export function nextAttack(p,tick) {
       path[path.length-1] = key[1]
       link = findLink()
     }
+    const normal=link || book.normals[key]
+    const juggle=!special && normal && p.grounded && target?.juggle && target.juggle<airLimit &&
+      target.combo?.owner===p.id && Math.abs(p.x-target.x)<=normal.range+25
     const pull = special?.id === 'orangeharpoon' && p.tether
-    if (tick-at > (link ? 36 : special ? 16 : 9)) {
+    if (tick-at > (juggle ? 46 : link ? 36 : special ? 16 : 9)) {
       b.attacks.shift()
       continue
     }
@@ -60,12 +76,14 @@ export function nextAttack(p,tick) {
       continue
     }
     if (a && !(pull && a.move.id==='orangeharpoon')) {
-      if (!link && !(special && a.move.cancel && a.contact)) return
+      const juggleCancel=juggle && a.contact==='hit' && !a.move.special && !a.move.launch
+      if (!link && !juggleCancel && !(special && a.move.cancel && a.contact)) return
       const window = a.move.startup + (a.contact && !link?.gap ? 0 : a.move.active-1)
       if (a.frame < window + (link?.gap || 0)) return
     }
+    if (juggle && tooHigh(p,target,normal)) return
     b.attacks.shift()
-    const move = special || link || book.normals[key]
+    const move = special || normal
     if (!move || (!link && !special && key.startsWith('J') === p.grounded)) continue
     return {move, path:link ? path : [move.command], frame:1, victims:[], hold:0}
   }

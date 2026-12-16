@@ -1,4 +1,4 @@
-import { gravity, juggleGravity, knockdownFrames } from './moves.js'
+import { nextFallSpeed, knockdownFrames } from './moves.js'
 export const stages = {
   default: [380,[250,280,150],[500,280,150]],
   recursion: [460,[225,340,450],[337.5,220,225],[393.75,100,112.5]],
@@ -17,7 +17,9 @@ export const nearest=(g,p)=>g.fighters.filter(q=>q.team!==p.team && q.health>0)
 export function land(p) {
   if (p.juggle) p.downKind="landing"
   p.down=knockdownFrames
+  p.protect=0
   p.juggle=0
+  p.launchFloor=null
   p.stun=0
   p.status.freeze=0
   p.combo=null
@@ -29,9 +31,9 @@ export function physics(g,p) {
   p.x=clampX(p.x+p.walk+p.force)
   p.force*=.8
   if (p.burrow) return
-  p.vy+=gravity+p.juggle*juggleGravity
+  p.vy=nextFallSpeed(p.vy,p.juggle)
   const next=p.y+p.vy
-  const floor=g.platforms.find(l=>p.x>=l.x && p.x<=l.x+l.width && p.y<=l.y && next>=l.y)
+  const floor=g.platforms.find(l=>(!p.juggle || l.y>=(p.launchFloor ?? -Infinity)) && p.x>=l.x && p.x<=l.x+l.width && p.y<=l.y && next>=l.y)
   p.grounded=!!floor
   p.y=floor?floor.y:next
   if (floor) {
