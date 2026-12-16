@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { createMatch, step, fixedClock, snapshot } from '../server/combat/match.js'
 import { books, roster, active } from '../server/combat/moves.js'
 import { stages } from '../server/combat/arena.js'
+import { arenaZoom } from '../src/render.js'
+import { forcedColor, selectionColors } from '../server/combat/access.js'
+import { chargeDamage } from '../server/combat/moves.js'
 import { guards, resolve } from '../server/combat/hits.js'
 
 function duel(color='red',distance=43,stage='default') {
@@ -60,7 +63,7 @@ for (const color of roster) {
       if (facing===-1) { p.x=370; p.facing=-1 }
       enter(g,m)
       assert.equal(p.action?.move,m,m.command)
-      step(g,{p1:{}})
+      step(g,{p1:m.channel?key(m.command.at(-1)): {}})
       advance(g,m.startup-3)
       assert.equal(q.health,100)
       assert.ok(!p.cooldowns[m.id])
@@ -69,6 +72,7 @@ for (const color of roster) {
       assert.ok(p.cooldowns[m.id],m.id)
       const snap=JSON.parse(JSON.stringify(snapshot(g)))
       assert.equal(snap.fighters[0].action.move.id,m.id)
+      step(g,{p1:{}})
       advance(g,m.total+130)
       assert.ok(!p.action)
       assert.ok(Number.isFinite(q.health))
@@ -115,7 +119,7 @@ test('stance matrix, crouch evasion and same-tick trades',()=>{
     step(g,{p1:key('1'),p2:defense})
     advance(g,6)
     assert.equal(p.health,defense.attack1?97:100)
-    assert.equal(q.health,p.health)
+    assert.equal(q.health,defense.block?99:p.health)
     assert.equal(q.blockstun,defense.block?9:0)
   }
 })
@@ -171,5 +175,203 @@ test('seeded CPU matches make contact and complete on all maps and levels',()=>{
     for(let i=0;i<24000 && g.phase!=='over';i++) step(g)
     assert.ok(g.sounds.includes('hit'),stage+difficulty)
     assert.equal(g.phase,'over',stage+difficulty)
+  }
+})
+
+test('exclusive accounts, full access and guest slots have distinct selection pools',()=>{
+  for (const user of ['Rainbow','Transparent','Monochrome']) {
+    assert.equal(forcedColor(user),user.toLowerCase())
+    assert.deepEqual(selectionColors(user),[user.toLowerCase()])
+    assert.deepEqual(selectionColors(user,false),selectionColors())
+  }
+  for (const user of ['Angel','Server Owner','Sebas','Austin7','Jinxy']) {
+    assert.deepEqual(selectionColors(user),roster)
+    assert.equal(forcedColor(user),undefined)
+  }
+  for (const user of ['Guest','Angel1','__proto__',undefined]) {
+    assert.equal(selectionColors(user).length,11)
+    assert.ok(!selectionColors(user).includes('rainbow'))
+  }
+})
+
+test('six-frame D1 beats every other attack, new jab range and held directional strings',()=>{
+  for (const color of roster) {
+    const b=books[color]
+    assert.equal(b.normals.D1.startup,6)
+    for (const m of [...Object.values(b.normals),...b.specials,...b.strings.flatMap(r=>r.hits)]) {
+      assert.ok(Number.isInteger(m.damage))
+      if (m!==b.normals.D1 && m.type!=='Self') assert.ok(m.startup>6)
+    }
+    for (const cmd of ['D1','1']) {
+      const {p,q,g}=duel(color,70)
+      step(g,{p1:key(cmd)})
+      advance(g,b.normals[cmd].startup-1)
+      assert.equal(p.action.contact,'hit',color+cmd)
+      assert.ok(Number.isInteger(q.health))
+    }
+  }
+  const {g,p}=duel()
+  for (const k of ['F3','F','F3','']) step(g,{p1:key(k)})
+  advance(g,34)
+  assert.equal(p.action.move.name,'Cartwheel')
+  assert.equal(p.counter.hits,2)
+})
+
+test('unique commands and true air catches after every popup string, B3 and D2',()=>{
+  const seen=new Set()
+  for (const color of roster) {
+    const b=books[color]
+    for (const r of b.strings) {
+      assert.ok(!seen.has(r.command),color+' '+r.command)
+      seen.add(r.command)
+    }
+    const pops=b.strings.filter(r=>r.hits.at(-1).launch)
+    assert.equal(pops.length,color==='red'?0:2)
+    for (const r of [...pops,...['B3','D2'].map(k=>({command:k,hits:[b.normals[k]]}))]) {
+      const {g,p,q}=duel(color)
+      const label=color+' '+r.command
+      const inputs=r.hits.flatMap(m=>[key(m.command),{}])
+      for (let i=0;i<90 && !q.juggle;i++) step(g,{p1:inputs[i] || {}})
+      assert.equal(q.combo?.hits,r.hits.length,label)
+      assert.equal(q.vy,-25,label)
+      advance(g,g.stop+26)
+      step(g,{p1:key('1'),p2:{block:true,jump:true}})
+      advance(g,7)
+      assert.equal(q.juggle,2,label)
+      assert.equal(p.counter?.hits,r.hits.length+1,label)
+      assert.ok(Number.isInteger(p.counter.damage))
+    }
+  }
+})
+
+test('normal and projectile chip is whole, visible and nonlethal',()=>{
+  for (const m of [books.red.normals.D1,books.red.normals.D2,books.red.specials[0]]) {
+    const {p,q,g}=duel()
+    q.blocking=true
+    for (let i=1;i<=120;i++) {
+      resolve(g,[{p,q,m}])
+      assert.equal(q.health,Math.max(1,100-i*Math.max(1,Math.floor(m.damage/4))))
+    }
+  }
+  const {p,q,g}=duel()
+  p.status.weaken=20
+  resolve(g,[{p,q,m:{...books.red.normals[1],damage:21}}])
+  assert.equal(q.health,90)
+})
+
+test('hold Black and Yellow for ten seconds and release once, including a mirror palette',()=>{
+  for (const [color,index] of [['black',1],['yellow',0],['yellow',1]]) {
+    const {g,p}=duel(color,700)
+    const m=books[color].specials[index]
+    p.hex='#ca8a04'
+    enter(g,m)
+    advance(g,600)
+    assert.equal(p.action.move,m)
+    assert.equal(g.shots.length,0)
+    if (m.channel) assert.ok(active(p.action))
+    if (m.chargeStep) {
+      step(g,{p1:{attack1:true,moveRight:true,jump:true}})
+      assert.ok(!p.grounded && p.walk>0)
+      assert.ok(chargeDamage(p.action)>50)
+    }
+    step(g,{p1:{}})
+    if (m.channel) assert.ok(!active(p.action))
+    else {
+      assert.equal(g.shots.length,1)
+      const shot=g.shots[0]
+      if (m.chargeStep) {
+        assert.equal(shot.move.damage,chargeDamage(p.action))
+        assert.equal(shot.radius,16)
+      } else assert.equal(shot.color,'#facc15')
+    }
+    advance(g,50)
+    assert.equal(p.action,null)
+  }
+})
+
+test('Orange re-enters FB1 during cooldown, pulls once and locks for exactly two seconds',()=>{
+  for (const distance of [60,750]) {
+    const {g,p,q}=duel('orange',distance)
+    const m=books.orange.specials[2]
+    enter(g,m)
+    step(g,{p1:{}})
+    for(let i=0;i<90 && !p.tether;i++) step(g)
+    assert.equal(p.tether,q.id)
+    const cooldown=p.cooldowns[m.id]
+    assert.ok(cooldown>0)
+    step(g,{p1:[key('F'),key('B'),key('1'),{}]})
+    for(let i=0;i<30 && p.tether;i++) step(g)
+    assert.equal(q.stun,120)
+    assert.ok(p.cooldowns[m.id]>0 && p.cooldowns[m.id]<cooldown)
+    assert.equal(g.shots.length,0)
+    step(g,{p2:{moveRight:true}})
+    advance(g,119)
+    assert.equal(q.stun,0)
+    assert.ok(!q.pull && Math.abs(q.x-p.x)<48)
+    assert.equal(q.walk,0)
+    step(g)
+    assert.equal(q.walk,5)
+  }
+})
+
+test('full-screen travel hits from either wall and goes straight into recovery',()=>{
+  for (const color of ['purple','brown']) for (const facing of [1,-1]) {
+    const {g,p,q}=duel(color)
+    p.facing=facing
+    p.x=facing===1?19:881
+    q.x=900-p.x
+    const m=books[color].specials.find(m=>m.travel)
+    enter(g,m)
+    for (let i=0;i<120 && q.health===100;i++) step(g)
+    assert.equal(q.health,100-m.damage,color)
+    assert.equal(p.action.contact,'hit')
+    advance(g,g.stop+m.recovery+1)
+    assert.equal(p.action,null)
+    assert.ok(q.juggle || q.status.freeze)
+  }
+})
+
+test('camera fits highest jumps and launches above every stage while preserving landing physics',()=>{
+  for (const stage in stages) for (const launch of [true,false]) {
+    const {g,p,q}=duel('red',45,stage)
+    const l=g.platforms[0]
+    p.x=l.x+l.width/2-22
+    q.x=p.x+44
+    p.y=q.y=l.y
+    step(g,launch?{p1:key('D2')}:{p2:{jump:true}})
+    let peak=q.y
+    for(let i=0;i<95;i++) {
+      step(g)
+      peak=Math.min(peak,q.y)
+      const z=arenaZoom(snapshot(g).fighters)
+      assert.ok(500+(q.y-116-500)*z>=81.99)
+      assert.ok(z>0 && z<=1)
+    }
+    assert.ok(peak<l.y-170)
+    assert.ok(q.grounded)
+  }
+})
+
+test('Gray can walk through hammer swings, and Monochrome deals throw damage on landing',()=>{
+  const {g,p}=duel('gray',520)
+  enter(g,books.gray.specials[1])
+  advance(g,16)
+  const start=p.x
+  step(g,{p1:{moveRight:true}})
+  advance(g,10)
+  assert.equal(p.x,start+55)
+  assert.ok(active(p.action))
+
+  for (const escape of [true,false]) {
+    const {g,q}=duel('monochrome',185)
+    const m=books.monochrome.specials[2]
+    enter(g,m)
+    advance(g,m.startup-1)
+    assert.ok(q.thrown && !q.grounded)
+    assert.equal(q.health,100)
+    step(g,{p2:{breaker:escape}})
+    advance(g,40)
+    assert.equal(q.health,escape?100:83)
+    assert.ok(q.grounded && !q.thrown)
   }
 })

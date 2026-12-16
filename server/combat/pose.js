@@ -46,7 +46,7 @@ export function pose(p,tick) {
     const leg=['kick','highKick','lowKick','axe','wheel','cartwheel','sweep','knee','roll'].includes(name)
     const rear=['cross','hammer','wheel','sweep','highKick','kick','backhand'].includes(name)
     const index=rear?0:1
-    const extent=m.range > 130 ? 38 : m.range
+    const extent=m.range > 130 && m.id!=='monochromegrab' ? 38 : m.range
     let height={High:60,Mid:36,Low:10,Overhead:44}[m.type] || 44
     if (m.command.startsWith('J')) height-=22
     if (name==='upper') height=34+swing*50
@@ -65,6 +65,13 @@ export function pose(p,tick) {
     } else {
       shoulder[0]+=reach*(leg?-11:12)-wind*7
       pelvis[0]+=reach*(leg?11:6)
+      if (!m.special) {
+        const shift=reach*12
+        shoulder[0]+=shift
+        pelvis[0]+=shift
+        fists[1-index][0]+=shift
+        if (!leg) feet[1][0]+=shift
+      }
       if (name==='upper') shoulder[1]-=reach*16
       if (name==='sweep' || name==='roll') shoulder[1]+=reach*14
       const ends=leg?feet:fists

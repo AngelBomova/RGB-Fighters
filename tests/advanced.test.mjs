@@ -89,13 +89,13 @@ test('late confirmation cancels jab into dash and an air follow-up scales',()=>{
   assert.equal(p.action.move.id,'dash')
   assert.equal(q.juggle,1)
   assert.equal(q.combo.hits,2)
-  assert.equal(q.health,93.4)
-  while(p.action?.move.id==='dash' && p.action.frame<27) step(g)
+  assert.equal(q.health,94)
+  run(g,20)
   step(g,{p1:{duck:true,attack2:true},p2:{block:true,jump:true,attack1:true}})
   run(g,15)
   assert.equal(q.juggle,2)
   assert.equal(p.counter.hits,3)
-  assert.equal(q.health,83.8)
+  assert.equal(q.health,85)
   assert.ok(!q.action && !q.blocking)
   run(g,110)
   assert.ok(q.grounded && !q.down && !q.combo && !p.counter)
@@ -106,7 +106,7 @@ test('a string gap allows defense, true links do not',()=>{
     const inputs=gap?[{moveLeft:true,attack1:true},{},{attack2:true},{},{attack3:true}]:
       [{attack1:true},{},{attack1:true},{},{attack2:true}]
     for(let i=0;i<65;i++) step(g,{p1:inputs[i] || {},p2:{block:i>=10}})
-    if (gap) assert.equal(q.health,90.5)
+    if (gap) assert.equal(q.health,89)
     else assert.equal(p.counter.hits,3)
   }
 })
@@ -157,12 +157,13 @@ test('projectile lockouts, nonlethal chip, reflection, parry and temporary statu
   assert.ok(q.status.freeze)
   step(g,{p2:{attack1:true,block:true,jump:true}})
   assert.ok(!q.action && !q.blocking && q.grounded)
-  run(g,140)
+  run(g,190)
   assert.ok(!q.status.freeze && p.cooldowns.iceball)
   for (const k of ['moveLeft','moveRight','attack1']) step(g,{p1:{[k]:true}})
   assert.equal(p.action,null)
   strike(p,books.red.specials[0])
   strike(q,books.yellow.specials[1])
+  step(g,{p2:{attack2:true}})
   run(g,25)
   assert.equal(p.health,95)
   q.action=null
@@ -244,6 +245,7 @@ test('special effects, launchers, summons, transformations and hold/recast varia
     if (m.id==='transparentrise') q.x=140
     if (m.id==='downshot') {p.y-=100;p.grounded=false;q.x=135}
     strike(p,m)
+    if (m.id==='heal') step(g,{p1:{attack2:true}})
     if (m.id==='chargeball') step(g,{p1:{attack1:true}})
     if (m.id==='chargeball') {run(g,60);step(g,{p1:{}})}
     run(g,95)
@@ -285,7 +287,7 @@ test('corner pressure gives the defender a gap and pushes the attacker back',()=
   }
   assert.ok(blocks>0 && gaps>0)
   assert.ok(p.x<start)
-  assert.equal(q.health,100)
+  assert.equal(q.health,100-blocks)
 })
 
 test('sixth airborne contact forces a landing and a single wake-up',()=>{

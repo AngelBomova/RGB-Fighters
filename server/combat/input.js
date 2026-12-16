@@ -40,21 +40,29 @@ export function nextAttack(p,tick) {
   const a = p.action
   while (b.attacks.length) {
     const {key,special,tick:at} = b.attacks[0]
+    // Holding the opening direction through repeated buttons is also valid.
     const path = a ? [...a.path,key] : [key]
-    const link = a && !special && book.strings.find(s =>
+    const findLink = () => book.strings.find(s =>
       path.every((part,i) => s.hits[i]?.command === part))?.hits[path.length-1]
-    if (tick-at > (link ? 36 : special ? 14 : 7)) {
+    let link = a && !special && findLink()
+    if (a && !special && !link && /^[FB]/.test(key) && a.path[0].startsWith(key[0])) {
+      path[path.length-1] = key[1]
+      link = findLink()
+    }
+    const pull = special?.id === 'orangeharpoon' && p.tether
+    if (tick-at > (link ? 36 : special ? 16 : 9)) {
       b.attacks.shift()
       continue
     }
-    if (special && (p.status.seal || p.cooldowns[special.id] ||
+    if (special && (p.status.seal || (!pull && p.cooldowns[special.id]) ||
         (special.id === 'summon' && p.summoned))) {
       b.attacks.shift()
       continue
     }
-    if (a) {
+    if (a && !(pull && a.move.id==='orangeharpoon')) {
       if (!link && !(special && a.move.cancel && a.contact)) return
-      if (a.frame < a.move.startup+a.move.active-1+(link?.gap || 0)) return
+      const window = a.move.startup + (a.contact && !link?.gap ? 0 : a.move.active-1)
+      if (a.frame < window + (link?.gap || 0)) return
     }
     b.attacks.shift()
     const move = special || link || book.normals[key]

@@ -3,7 +3,7 @@ import { createBuffer, sample, nextAttack } from './input.js'
 import { nearest, physics, platforms, separate } from './arena.js'
 import { pose } from './pose.js'
 import { cast, connects, projectiles } from './specials.js'
-import { interrupt, resolve, breaker } from './hits.js'
+import { interrupt, resolve, breaker, landThrow } from './hits.js'
 import { think } from './ai.js'
 
 const palette={
@@ -88,6 +88,8 @@ function control(g,p) {
     p.ducking=!!keys.duck
     return
   }
+  if (p.action?.move.id==='yellowspear' && active(p.action) &&
+      g.shots.some(b=>b.owner===p.id && b.type==='yellowspear')) return
   if (p.action && p.action.frame===p.action.move.total) {
     p.action=null
     p.phase=p.burrow=false
@@ -100,10 +102,17 @@ function control(g,p) {
     p.blocking=false
     p.ducking=attack.move.command.startsWith('D') && !attack.move.special ||
       attack.move.id==='purpleroll' || (attack.move.id==='parry' && !!keys.duck)
-    if (attack.move.special && attack.move.startup>=24) g.sounds.push('charge_start')
+    if (attack.move.special && (attack.move.chargeStep || attack.move.startup>=24)) g.sounds.push('charge_start')
   } else if (old) {
     const m=old.move
-    if (old.frame===m.startup-1 && old.hold<m.hold && keys['attack'+m.command.at(-1)]) old.hold++
+    const held=keys['attack'+m.command.at(-1)]
+    if (m.channel && !held && old.frame<m.startup) p.action=null
+    else if (m.channel && held && active(old) && (m.id!=='heal' || p.health<p.maxHealth)) old.hold++
+    else if (m.hold==='release' && held && old.frame<m.startup) {
+      old.hold++
+      if (old.frame<m.startup-1) old.frame++
+    }
+    else if (old.frame===m.startup-1 && old.hold<m.hold && held) old.hold++
     else old.frame++
   }
   if (p.action) {
@@ -111,6 +120,7 @@ function control(g,p) {
     if (m.pose==='upper' && a.frame>=m.startup/2) p.ducking=false
     p.burrow=m.id==='transparentrise' && a.frame<m.startup
     p.phase=m.id==='brownshift' && active(a) && !a.contact
+    if (!p.grounded && m.command.startsWith('J')) p.walk=p.drift || 0
     if (p.burrow) {
       p.y=g.ground
       p.walk=(keys.moveLeft?-1:keys.moveRight?1:p.facing)*7
@@ -120,11 +130,14 @@ function control(g,p) {
       if (m.special) cast(g,p,(entry,x)=>spawn(g,entry,x))
       else if (a.frame===m.startup) g.sounds.push(m.pose==='upper'?'uppercut':m.pose==='sweep'?'sweep':
         /kick|wheel|knee|axe/i.test(m.pose)?'kick':'punch')
-    } else if (!p.grounded && m.command.startsWith('J')) p.walk=p.drift || 0
-    return
+    }
+    const mobile=(m.id==='chargeball' && a.frame<m.startup) || (m.id==='grayhammer' && active(a))
+    if (!mobile) return
+    const target=nearest(g,p)
+    if (target) p.facing=Math.sign(target.x-p.x) || p.facing
   }
   p.ducking=p.grounded && !!keys.duck
-  p.blocking=p.grounded && !!keys.block && !p.status.seal
+  p.blocking=!p.action && p.grounded && !!keys.block && !p.status.seal
   if (p.blocking) return
   if (b.jump && b.jump>=g.clock && !p.status.noJump && (p.grounded || (p.status.boost && !p.doubleJump))) {
     b.jump=0
@@ -226,13 +239,39 @@ export function step(g,inputs={}) {
   g.clock++
   g.effects=g.effects.filter(e=>--e.life>0)
   for (const p of playing) {
+    if (p.tether && !playing.some(f=>f.id===p.tether)) p.tether=null
     control(g,p)
-    if (p.pull) {
-      const source=g.fighters.find(f=>f.id===p.pull && f.health>0)
-      if (!source || Math.abs(source.x-p.x)<48) { p.pull=null; p.force=0 }
-      else p.force=Math.sign(source.x-p.x)*12
-    }
+    if (p.thrown) p.force=p.thrown.vx
     physics(g,p)
+    if (p.thrown && p.grounded) landThrow(g,p)
+    const a=p.action
+    if (active(a) && a.move.travel && (p.x<=19 || p.x>=881))
+      a.frame=a.move.startup+a.move.active-1
+  }
+  // Pull after both players move so the stun lasts exactly 120 simulation ticks for either slot.
+  for (const p of playing) {
+    const a=p.action
+    if (!a?.pullTarget) continue
+    const q=playing.find(f=>f.id===a.pullTarget)
+    delete a.pullTarget
+    if (!q || q.protect || q.down || q.burrow || q.phase || q.status.armor) continue
+    interrupt(q)
+    q.pull=p.id
+    q.stun=120
+    q.vy=q.force=q.blockstun=q.juggle=q.status.freeze=0
+    q.downKind=null
+  }
+  for (const q of playing) {
+    if (!q.pull) continue
+    const p=playing.find(f=>f.id===q.pull)
+    if (!p || !q.stun) { q.pull=null; continue }
+    const dx=p.x-q.x,dy=p.y-q.y
+    const distance=Math.max(0,Math.abs(dx)-42)
+    q.x+=Math.sign(dx)*Math.min(18,distance)
+    q.y+=Math.sign(dy)*Math.min(18,Math.abs(dy))
+    q.vy=q.force=0
+    q.grounded=p.grounded && q.y===p.y
+    if (distance<=18 && q.y===p.y) q.pull=null
   }
   separate(g)
   const poses=new Map(g.fighters.map(p=>[p,pose(p,g.clock)]))
@@ -240,11 +279,14 @@ export function step(g,inputs={}) {
   for (const p of playing) {
     const a=p.action
     if (!active(a)) continue
-    for (const q of g.fighters) {
+    const targets=a.move.id==='monochromegrab'
+      ? [...g.fighters].sort((l,r)=>Math.abs(p.x-l.x)-Math.abs(p.x-r.x)) : g.fighters
+    for (const q of targets) {
       if (q.team===p.team || q.health<=0 || a.victims.includes(q.id)) continue
       if (connects(p,q,poses.get(p),poses.get(q))) {
         a.victims.push(q.id)
         contacts.push({p,q,m:a.move})
+        if (a.move.id==='monochromegrab') break
       }
     }
   }

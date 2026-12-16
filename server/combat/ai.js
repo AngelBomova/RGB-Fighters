@@ -28,7 +28,10 @@ function keys(p,symbol) {
 
 function command(p,ai,cmd) {
   for (const d of cmd.slice(0,2)) ai.queue.push(keys(p,d),keys(p,d),{})
-  ai.queue.push(keys(p,cmd[2]),{})
+  const move=books[p.color].specials.find(m=>m.command===cmd)
+  const frames=move.channel ? move.startup+(move.id==='heal'?100:45) : move.chargeStep?75:1
+  for (let i=0;i<frames;i++) ai.queue.push(keys(p,cmd[2]))
+  ai.queue.push({})
 }
 
 function travel(g,p,t,ai) {
@@ -99,6 +102,10 @@ export function think(g,p) {
       const low=(t.threat==='Low')!==(rand()<s.error)
       return ai.held={block:true,duck:low}
     }
+  }
+  if (p.tether && !t.down && p.color==='orange') {
+    command(p,ai,'FB1')
+    return {}
   }
   if (t.down>16) return ai.held=dx<62?{[retreat]:true}:travel(g,p,t,ai)
   if (dy>68 && !t.juggle) return ai.held=travel(g,p,t,ai)

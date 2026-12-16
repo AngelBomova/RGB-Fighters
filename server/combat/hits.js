@@ -4,7 +4,7 @@ import { createBuffer } from './input.js'
 import { onSpecialHit } from './specials.js'
 
 export function interrupt(p) {
-  p.action=null
+  p.action=p.pull=p.thrown=null
   p.burrow=p.phase=p.blocking=p.ducking=false
   p.walk=0
   p.buffer={...createBuffer(),held:p.buffer.held}
@@ -48,10 +48,22 @@ function damage(p,n) {
   if (p.form) {
     p.form=Math.max(0,p.form-n)
     if (!p.form) { p.color='brown'; p.hex=p.originalHex }
-  } else p.health=Math.max(0,Math.round((p.health-n)*100)/100)
+  } else p.health=Math.max(0,p.health-n)
+}
+
+export function landThrow(g,q) {
+  const {amount,owner,combo}=q.thrown
+  q.thrown=null
+  q.force=0
+  damage(q,amount)
+  const p=g.fighters.find(f=>f.id===owner)
+  if (p?.counter?.combo===combo) p.counter.damage+=amount
+  g.effects.push({x:q.x,y:q.y-8,life:10,power:true,color:'#fff4ba'})
+  g.sounds.push('hit')
 }
 
 function vulnerable({q,m,reflected}) {
+  if (q.thrown || (q.action?.move.id==='monochromegrab' && q.action.frame<q.action.move.startup)) return false
   if (q.down || q.protect || q.phase || q.burrow || q.status.armor) return false
   if (active(q.action) && q.action.move.id==='rainbowball' && !reflected) return false
   return !(q.ducking && !q.blocking && m.type==='High')
@@ -72,14 +84,14 @@ export function resolve(g,contacts) {
     if (q.dizzy) { g.finished=true; g.sounds.push('hit'); return }
     if (p.action && !projectile) {
       p.action.contact=blocked?'block':'hit'
-      if (counter) p.action.frame=m.startup+m.active-1
+      if (counter || m.travel) p.action.frame=m.startup+m.active-1
     }
     const power=m.damage>=8 || !!m.launch || !!m.knockdown
     g.stop=Math.max(g.stop,blocked?1:power?4:2)
     g.effects.push({x:q.x-Math.sign(q.x-p.x)*12,y:q.y-({High:60,Low:10}[m.type] || 37),
       life:power?10:7,color:blocked?'#93c5fd':'#fff4ba',power:power && !blocked})
     if (blocked) {
-      if (m.special) damage(q,Math.min(Math.max(0,q.health-1),Math.min(1,m.damage*.1)))
+      if (m.damage) damage(q,Math.min(Math.max(0,q.health-1),Math.max(1,Math.floor(m.damage/4))))
       q.blockstun=Math.max(q.blockstun,m.blockstun)
       impulse(p,q,Math.max(9,m.push*.5))
       g.sounds.push('block')
@@ -87,19 +99,25 @@ export function resolve(g,contacts) {
     }
     const prior=q.combo
     const hits=1+(prior?.hits || 0)
-    const scale=Math.max(.25,1-.1*(hits-1))
-    const amount=Math.min(q.form || q.health,Math.round(m.damage*scale*
-      (p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)*100)/100)
-    damage(q,amount)
+    const percent=Math.max(25,100-10*(hits-1))
+    const scaled=m.damage*percent*(p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)
+    const amount=Math.min(q.form || q.health,Math.max(m.damage?1:0,Math.floor(scaled/100)))
+    const throwing=m.id==='monochromegrab' && hits<10 && q.juggle<5
+    if (!throwing) damage(q,amount)
     g.sounds.push('hit')
     if (m.id==='poisonorb') { onSpecialHit(g,p,q,m); continue }
     interrupt(q)
     q.status.freeze=0
     q.blockstun=0
     q.stun=Math.max(1,m.hitstun-2*Math.max(0,hits-3))
-    q.combo={owner:p.id,hits,damage:(prior?.damage || 0)+amount}
+    q.combo={owner:p.id,hits,damage:(prior?.damage || 0)+(throwing?0:amount)}
     if (hits>=2) p.counter={...q.combo,combo:q.combo,ttl:68}
     impulse(p,q,m.push)
+    if (throwing) {
+      q.x=clampX(p.x+p.facing*m.range)
+      q.y=p.y
+      q.thrown={amount,owner:p.id,vx:22*p.facing,combo:q.combo}
+    }
     if (m.special) onSpecialHit(g,p,q,m)
     if (hits>=10 || q.juggle>=5) {
       q.status.freeze=q.stun=0
@@ -110,7 +128,7 @@ export function resolve(g,contacts) {
       q.juggle++
       q.grounded=false
       q.downKind='fall'
-      q.vy=-Math.max(3,(m.launch || 11)-2*(q.juggle-1))
+      q.vy=-Math.max(3,(m.launch || 15)-2*(q.juggle-1))
     } else if (m.knockdown) {
       q.downKind=m.knockdown
       land(q)

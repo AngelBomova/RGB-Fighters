@@ -1,6 +1,6 @@
 import { nearest, clampX } from './arena.js'
 import { touches } from './pose.js'
-import { active, roster } from './moves.js'
+import { active, roster, chargeDamage, chargeRadius } from './moves.js'
 
 const sounds = {
   iceball:'iceball', snowflake:'iceball', sloworb:'sloworb', poisonorb:'poisonball', greenarc:'poisonball',
@@ -22,9 +22,15 @@ export function cast(g,p,spawn) {
   if (!target) return
   const elapsed=a.frame-m.startup
   if (id==='rainbowball' && elapsed%12===0) shoot(g,p,m,{radius:7,life:115})
-  if (id==='heal' && elapsed%20===0) p.health=Math.min(p.maxHealth,p.health+1)
+  if (id==='heal' && a.hold%20===0) p.health=Math.min(p.maxHealth,p.health+1)
   if (id==='grayhammer' && elapsed%30===0) a.victims=[]
-  if (elapsed) return
+  if (elapsed || (m.channel && a.hold)) return
+  if (id==='orangeharpoon' && p.tether) {
+    a.pullTarget=p.tether
+    p.tether=null
+    g.sounds.push('yellow_spear')
+    return
+  }
   g.sounds.push(sounds[id] || 'fireball')
   const haste=p.status.haste ? .5 : 1
   p.cooldowns[id]=Math.ceil(m.cooldown*haste*(1+p.flakes.length*.5))
@@ -53,16 +59,14 @@ export function cast(g,p,spawn) {
       }
       break
     case 'transparentrise': p.vy=-18; p.grounded=false; break
-    case 'orangeharpoon':
-      if (p.tether) {
-        const victim=g.fighters.find(q=>q.id===p.tether)
-        if (victim && !victim.down && !victim.protect) victim.pull=p.id
-        p.tether=null
-      } else shoot(g,p,m)
+    case 'orangeharpoon': shoot(g,p,m); break
+    case 'yellowspear': shoot(g,p,m,{color:'#facc15'}); break
+    case 'chargeball': {
+      const damage=chargeDamage(a)
+      shoot(g,p,{...m,damage,hitstun:Math.min(30,10+damage),push:Math.min(24,6+Math.floor(damage/2))},
+        {radius:chargeRadius(a)})
       break
-    case 'chargeball':
-      shoot(g,p,{...m,damage:m.damage+Math.floor(a.hold/m.chargeStep)},{radius:9+a.hold/15})
-      break
+    }
     case 'shotgunpellet':
     case 'downshot':
       for (const s of [-.22,-.07,.07,.22]) {
@@ -87,7 +91,7 @@ export function cast(g,p,spawn) {
     case 'greenarc': shoot(g,p,m,{x:p.x,y:p.y-37,vx:(target.x-p.x)/42,vy:(target.y-p.y)/42-10.32,gravity:.48}); break
     case 'rainbowgrenade': shoot(g,p,m,{vx:p.facing*6.6,vy:-11.5,gravity:.62,radius:20,bounces:0}); break
     case 'fireball': case 'sloworb': case 'iceball': case 'snowflake': case 'whiteball':
-    case 'purpleball': case 'poisonorb': case 'yellowspear': case 'blackball': case 'graywind':
+    case 'purpleball': case 'poisonorb': case 'blackball': case 'graywind':
     case 'browncolorball': case 'transparentdebuff': case 'monochromeball': case 'monochromewave':
       shoot(g,p,m)
   }
@@ -98,9 +102,10 @@ export function cast(g,p,spawn) {
 export function connects(p,q,body,other) {
   const {move:m,explode}=p.action
   const dx=q.x-p.x,dy=q.y-p.y
-  if (!m.special || ['dash','monochromegrab','purpleroll'].includes(m.id))
+  if (!m.special || ['dash','monochromegrab'].includes(m.id))
     return touches(body.strike,other.hurt)
   switch (m.id) {
+    case 'purpleroll': return Math.abs(dx)<=m.range+10 && Math.abs(dy)<34
     case 'brownshift': return Math.abs(dx)<=m.range && Math.abs(dy)<52
     case 'fireanti': return dy < -35 && Math.hypot(dx,dy+36)<=m.range
     case 'transparentrise': return Math.abs(dx)<=m.range && Math.abs(dy)<95
@@ -124,10 +129,11 @@ export function onSpecialHit(g,p,q,m) {
     case 'yellowspear':
       q.x=clampX(p.x+p.facing*45)
       q.y=p.y
-      q.vy=q.force=0
+      q.vy=q.force=q.juggle=0
+      q.grounded=p.grounded
       break
     case 'orangeharpoon':
-      if (p.color==='orange') { p.tether=q.id; p.cooldowns[m.id]=0 }
+      if (p.color==='orange') p.tether=q.id
       break
     case 'browncolorball':
       if (p.color!=='brown') break

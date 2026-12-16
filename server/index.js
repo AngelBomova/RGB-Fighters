@@ -1,3 +1,4 @@
+import { forcedColor } from './combat/access.js';
 import { startArena } from './arena.js';
 import express from 'express';
 import { createServer } from 'http';
@@ -775,15 +776,7 @@ io.on('connection', (socket) => {
 
     const isP1 = socket.id === match.p1.socketId;
     const playerUsername = isP1 ? match.p1.username : match.p2.username;
-    const selectedCharacter = playerUsername === 'Rainbow'
-      ? 'rainbow'
-      : playerUsername === 'Monochrome'
-        ? 'monochrome'
-        : playerUsername === 'Transparent'
-          ? 'transparent'
-          : character;
-    if (!BOT_CHARACTERS.includes(selectedCharacter) &&
-        !['Rainbow','Monochrome','Transparent'].includes(playerUsername)) return;
+    const selectedCharacter = forcedColor(playerUsername) || character;
     const revision = socket.selectionRevision = (socket.selectionRevision || 0) + 1;
     try {
       if (!await unlockedFighter(socket.userId, playerUsername, selectedCharacter)) {

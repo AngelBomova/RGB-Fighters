@@ -15,7 +15,21 @@ const server=createServer((req,res)=>{
   try {
     const type={js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',wav:'audio/wav'}
     res.setHeader('Content-Type',type[path.split('.').pop()])
-    res.end(readFileSync('dist'+path))
+    if (path==='/index.html') {
+      // Keep fixture profiles local even if the built API uses another origin.
+      const profile=`<script>
+        if (localStorage.getItem('rgb_token')?.startsWith('fixture-')) {
+          const originalFetch=window.fetch
+          window.fetch=(url,options)=>{
+            const path=new URL(url,location.href).pathname
+            if (!path.startsWith('/api/')) return originalFetch(url,options)
+            const username=localStorage.getItem('rgb_token').slice(8)
+            return Promise.resolve(Response.json(path==='/api/auth/me'?{id:1,username,wins:0,losses:0}:{}))
+          }
+        }
+      </script>`
+      res.end(readFileSync('dist'+path,'utf8').replace('<head>','<head>'+profile))
+    } else res.end(readFileSync('dist'+path))
   } catch { res.writeHead(404).end() }
 })
 server.listen(0,'127.0.0.1')
@@ -68,7 +82,7 @@ try {
   await wait(1550)
   await press('d',false)
   await capture('arena')
-  await click('Settings')
+  await click('Move List')
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),20)
   await click('Strings')
   assert.ok(await run('document.body.innerText.includes("Cartwheel")'))
@@ -94,6 +108,24 @@ try {
   assert.ok(await run("document.body.innerText.includes('Cartwheel')"))
   await tap(9)
   await click('Exit')
+
+  for (const name of ['Practice','Black','Yellow','Recursion']) await click(name)
+  await click('Refresh')
+  await run("window.labels=[];const ctx=document.querySelector('canvas').getContext('2d');const paint=ctx.fillText.bind(ctx);ctx.fillText=(...a)=>{labels.push(String(a[0]));paint(...a)}")
+  for (const k of ['s','a']) {
+    await press(k,true)
+    await wait(45)
+    await press(k,false)
+  }
+  await press('i',true)
+  await wait(2900)
+  assert.ok(await run("labels.some(s=>Number(s)>18)"),'Live charge count should pass the old cap')
+  await capture('charge')
+  await press('i',false)
+  await wait(1200)
+  assert.ok(await run("labels.some(s=>s.endsWith(' HP') && parseInt(s)<82)"),'Release should damage the dummy')
+  await capture('damage')
+  await click('Exit')
   for (const route of [
     ['Single Player','Red','Green','Easy','Recursion'],
     ['1v1 Offline','White','Gray','Fly High City'],
@@ -103,9 +135,31 @@ try {
     for (const name of route) await click(name)
     await wait(400)
     assert.ok(await run('document.querySelector("canvas")?.width>500'),route.join('/'))
-    await click('Settings')
+    await click('Move List')
     assert.equal(await run('document.querySelectorAll("tbody tr").length'),20)
+    await click('Close')
+    await click('Settings')
+    assert.equal(await run('document.querySelectorAll("tbody tr").length'),0)
+    assert.ok(await run('document.body.innerText.includes("Keyboard + Audio")'))
     await click('Return to Home')
+  }
+  for (const username of ['Rainbow','Angel']) {
+    await run("localStorage.setItem('rgb_token','fixture-"+username+"')")
+    await call('Page.reload')
+    await wait(1400)
+    assert.equal(await run("localStorage.getItem('rgb_token')"),'fixture-'+username)
+    if (await run('!document.querySelector("button")')) await run('document.getElementById("tailwind-script")?.onload?.()')
+    await click('Practice')
+    const cards=await run("[...document.querySelectorAll('button:not(:disabled) h2')].map(el=>el.textContent)")
+    if (username==='Rainbow') assert.deepEqual(cards,['rainbow'])
+    else assert.equal(cards.length,14)
+    await click('Rainbow')
+    await click('Blue')
+    await click('Default Stage')
+    await click('Move List')
+    assert.ok(await run("document.querySelector('[role=dialog]').textContent.toLowerCase().includes('rainbow')"))
+    await click('Close')
+    await click('Exit')
   }
   assert.deepEqual(errors,[])
   console.log('Passed. Screenshots in',root)

@@ -99,4 +99,39 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
   const [r]=await result
   assert.equal(r.wins,3)
   assert.equal(r.newElo,1060)
+
+  // Deliberately send another color for each restricted account. Verify the
+  // authoritative assignments, including boss and achievement-locked picks.
+  for (const pair of [
+    [['Rainbow','red','rainbow'],['Angel','transparent','transparent']],
+    [['Monochrome','orange','monochrome'],['Server Owner','pink','pink']],
+    [['Transparent','blue','transparent'],['Sebas','rainbow','rainbow']],
+    [['Austin7','brown','brown'],['Jinxy','monochrome','monochrome']],
+  ]) {
+    const clients=[]
+    for (const [username,character] of pair) {
+      const data=await (await post('auth/register',{username,password:randomUUID()})).json()
+      assert.ok(data.token,username)
+      const s=io(base,{auth:{token:data.token},transports:['websocket']})
+      sockets.push(s)
+      clients.push(s)
+      await once(s,'connect')
+      s.on('char:selectStart',({matchId})=>{
+        s.emit('char:selected',{matchId,character})
+        s.emit('map:selected',{matchId,stage:'recursion'})
+      })
+    }
+    const starts=clients.map(s=>once(s,'match:start',{signal:AbortSignal.timeout(8000)}))
+    clients[0].emit('queue:join',{})
+    await delay(40)
+    clients[1].emit('queue:join',{})
+    for (const [match] of await Promise.all(starts)) {
+      for (const [name,,expected] of pair) {
+        const slot=match.p1Username===name?'p1':'p2'
+        assert.equal(match[slot+'Username'],name)
+        assert.equal(match[slot+'Char'],expected,name)
+      }
+    }
+    for (const s of clients) s.disconnect()
+  }
 })

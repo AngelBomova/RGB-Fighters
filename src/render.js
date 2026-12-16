@@ -1,5 +1,5 @@
 import { pose } from '../server/combat/pose.js'
-import { active } from '../server/combat/moves.js'
+import { active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
 import { drawProjectile } from './projectiles.js'
 
 function line(ctx,points,color,width) {
@@ -35,8 +35,8 @@ function fighter(ctx,g,p,debug) {
   ctx.lineCap='round'
   ctx.lineJoin='round'
   if (p.marker) circle(ctx,p.marker.x,p.marker.y-6,13,'#f472b6',3)
-  if (p.tether) {
-    const t=g.fighters.find(f=>f.id===p.tether)
+  if (p.tether || p.pull) {
+    const t=g.fighters.find(f=>f.id===(p.tether || p.pull))
     if (t) line(ctx,[spine[1],[t.x,t.y-37]],'#f97316',2)
   }
   ctx.fillStyle='#02061745'
@@ -76,9 +76,14 @@ function fighter(ctx,g,p,debug) {
   if (p.breakTime || p.protect || p.status.armor || p.status.freeze || p.form ||
       (active(p.action) && ['parry','reflect','rainbowball'].includes(id))) {
     const radius=p.breakTime?42+2*(18-p.breakTime):43
-    const tint=p.status.armor?'#eab451':p.form?'#a16207':id==='parry'?'#ec4899':'#48bcff'
+    const tint=p.status.armor?'#eab451':p.form?'#a16207':id==='parry'?'#ec4899':id==='reflect'?'#facc15':'#48bcff'
     circle(ctx,p.x,p.y-36,radius,tint+'44')
     circle(ctx,p.x,p.y-36,radius,tint,2.5)
+  }
+  if (id==='reflect' && active(p.action)) {
+    const x=p.x+p.facing*29
+    line(ctx,[[x,p.y-70],[x,p.y-7]],'#854d0e',11)
+    line(ctx,[[x,p.y-70],[x,p.y-7]],'#facc15',8)
   }
   if (p.status.poison || p.status.amplify || p.status.weaken || p.status.seal || p.status.boost ||
       p.status.haste || p.status.noJump || p.flakes.length) {
@@ -88,7 +93,18 @@ function fighter(ctx,g,p,debug) {
   }
   if (m?.special && p.action.frame<m.startup) {
     const charge=p.action.frame/m.startup
-    circle(ctx,...arms[1][2],4+charge*10,color,2)
+    if (m.chargeStep) {
+      circle(ctx,...arms[1][2],chargeRadius(p.action),'#111827')
+      circle(ctx,...arms[1][2],chargeRadius(p.action),'#e2e8f0',2)
+      const value=String(chargeDamage(p.action))
+      ctx.textAlign='center';ctx.font='900 19px Arial'
+      ctx.lineWidth=4;ctx.strokeStyle='#111827';ctx.fillStyle='#fff'
+      ctx.strokeText(value,p.x,p.y-94)
+      ctx.fillText(value,p.x,p.y-94)
+    } else if (id==='yellowspear') {
+      circle(ctx,...arms[1][2],4+charge*5,ink)
+      circle(ctx,...arms[1][2],2+charge*5,'#facc15')
+    } else circle(ctx,...arms[1][2],4+charge*10,color,2)
     if (m.type==='Unblockable') {
       circle(ctx,p.x,p.y-36,48-charge*10,'#ffbe37',2)
       circle(ctx,p.x,p.y-36,52-charge*10,'#fff5cf',1)
@@ -117,42 +133,57 @@ function fighter(ctx,g,p,debug) {
 }
 
 function hud(ctx,g,p,index) {
-  const right=p.team===2,x=right?650:30,y=18+index*59
+  const right=p.team===2,x=right?650:30,y=14+index*69
   const name=p.color[0].toUpperCase()+p.color.slice(1)
   ctx.fillStyle='#fffffff2'
-  ctx.fillRect(x,y,220,47)
-  ctx.strokeStyle='#111827';ctx.lineWidth=2.5;ctx.strokeRect(x,y,220,47)
-  ctx.fillStyle='#111827';ctx.font='bold 11px Arial'
-  ctx.fillText(name+'  ·  '+(p.username || (p.dummy?'Dummy':p.id.toUpperCase())),x+8,y+14,147)
+  ctx.fillRect(x,y,220,61)
+  ctx.strokeStyle='#111827';ctx.lineWidth=2.5;ctx.strokeRect(x,y,220,61)
+  ctx.fillStyle='#111827';ctx.font='900 13px Arial'
+  ctx.fillText(name+'  ·  '+(p.username || (p.dummy?'Dummy':p.id.toUpperCase())),x+8,y+16,147)
   ctx.textAlign='right'
-  ctx.fillText(Math.max(0,Math.ceil(p.health))+' HP',x+212,y+14)
+  ctx.fillText(Math.max(0,p.health)+' HP',x+212,y+16)
   ctx.textAlign='left'
-  ctx.fillStyle='#dbe1e9';ctx.fillRect(x+8,y+19,204,10)
+  const w=Math.round(Math.max(0,p.health/p.maxHealth)*204)
+  const start=x+8+(right?204-w:0)
+  ctx.fillStyle='#475569';ctx.fillRect(x+8,y+22,204,19)
+  for (let i=0;i<194;i+=9) line(ctx,[[x+8+i,y+41],[x+17+i,y+22]],'#64748b',3)
   ctx.fillStyle=paint(ctx,p,x+8,y,204,0)
-  const w=Math.max(0,p.health/p.maxHealth*204)
-  ctx.fillRect(x+8+(right?204-w:0),y+19,w,10)
-  ctx.lineWidth=1.5;ctx.strokeRect(x+8,y+19,204,10)
+  ctx.fillRect(start,y+22,w,19)
+  ctx.fillStyle='#ffffff66';ctx.fillRect(start,y+22,w,4)
+  if (w && w<204) {
+    const edge=right?start:start+w
+    ctx.fillStyle='#111827';ctx.fillRect(edge-2,y+22,4,19)
+    ctx.fillStyle='#fff';ctx.fillRect(edge-1,y+22,2,19)
+  }
+  ctx.lineWidth=3;ctx.strokeStyle='#0f172a';ctx.strokeRect(x+8,y+22,204,19)
   for (let i=0;i<3;i++) {
-    const u=x+9+15*i,v=y+33
+    const u=x+9+15*i,v=y+46
     ctx.beginPath()
     ctx.moveTo(u,v);ctx.lineTo(u+10,v);ctx.lineTo(u+9,v+6);ctx.lineTo(u+5,v+10);ctx.lineTo(u+1,v+6)
     ctx.closePath()
     ctx.fillStyle=i<p.breakers?'#2284fa':'#fff'
     ctx.fill();ctx.strokeStyle=i<p.breakers?'#144c9a':'#94a3b8';ctx.lineWidth=1.2;ctx.stroke()
   }
-  if (!index) for (let i=0;i<2;i++) circle(ctx,x+206-i*14,y+38,4.4,i<g.rounds[p.team-1]?'#eab308':'#bcc6d4')
+  if (!index) for (let i=0;i<2;i++) circle(ctx,x+206-i*14,y+51,4.4,i<g.rounds[p.team-1]?'#eab308':'#bcc6d4')
   if (p.counter) {
     ctx.save()
-    const u=right?870:30,v=(g.fighters.filter(f=>!f.owner).length>2?158:105)+index*50
+    const u=right?870:30,v=(g.fighters.filter(f=>!f.owner).length>2?172:104)+index*50
     ctx.globalAlpha=Math.min(1,p.counter.ttl/22)
     ctx.textAlign=right?'right':'left'
     ctx.shadowColor='#020617';ctx.shadowBlur=5
     ctx.fillStyle='#fff';ctx.font='italic 900 24px Arial'
     ctx.fillText(p.counter.hits+' HITS',u,v)
     ctx.font='bold 14px Arial'
-    ctx.fillText(p.counter.damage.toFixed(2)+' DAMAGE',u,v+17)
+    ctx.fillText(p.counter.damage+' DAMAGE',u,v+17)
     ctx.restore()
   }
+}
+
+// Fit the highest fighter and the floor in the playfield. The HUD stays in screen space.
+export function arenaZoom(fighters) {
+  const top=fighters.filter(p=>p.health>0).reduce((y,p)=>Math.min(y,p.y-116),500)
+  const margin=fighters.filter(p=>!p.owner).length>2?151:82
+  return Math.min(1,(500-margin)/Math.max(1,500-top))
 }
 
 export function render(canvas,g,terrain,image,training) {
@@ -172,6 +203,9 @@ export function render(canvas,g,terrain,image,training) {
   ctx.save()
   if (g.stop && g.effects.some(e=>e.power)) ctx.translate(g.tick%2?2:-2,1)
   if (image.complete && image.naturalWidth) ctx.drawImage(image,0,0,900,500)
+  const zoom=arenaZoom(g.fighters)
+  ctx.translate(450*(1-zoom),500*(1-zoom))
+  ctx.scale(zoom,zoom)
   for (const l of terrain) {
     ctx.fillStyle='#64748b';ctx.fillRect(l.x,l.y,l.width,20)
     ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.strokeRect(l.x,l.y,l.width,20)

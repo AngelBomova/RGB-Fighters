@@ -1,3 +1,4 @@
+import { selectionColors, allColors, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
 import MoveList from './MoveList';
 import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, migrate } from './bindings';
@@ -406,7 +407,7 @@ const toggleFullscreen = async () => {
   const listeningForRef = useRef(null);
 
   const toggleMatchSettings = () => {
-    setSettingsTab("moves");
+    if (!pausedRef.current) setSettingsTab("moves");
     setSettingsOpen(open => !open);
   };
 
@@ -938,7 +939,8 @@ const toggleFullscreen = async () => {
   const randStage = () => randPick(["default", "recursion", "sky", "hourglass", "bottom"]);
   const FIGHTER_COLORS = ["red", "blue", "green", "black", "white", "purple", "yellow", "orange", "gray"];
   const SECRET_FIGHTER_COLORS = ["brown", "pink"];
-  const ONLINE_FIGHTER_COLORS = [...FIGHTER_COLORS, ...SECRET_FIGHTER_COLORS];
+  const playerColors = selectionColors(user?.username);
+  const offlineColor = getLockedSecretColor(user?.username) || p1Color;
   const LADDER_POOL_COLORS = [...FIGHTER_COLORS, ...SECRET_FIGHTER_COLORS];
   const RAINBOW_COLORS = ["#ef4444", "#f97316", "#facc15", "#22c55e", "#3b82f6", "#a855f7", "#f8fafc"];
   const MONOCHROME_COLORS = ["#020617", "#4b5563", "#9ca3af", "#f8fafc"];
@@ -947,22 +949,22 @@ const toggleFullscreen = async () => {
   const LADDER_SUBBOSS_INDEX = 8;
   const LADDER_BOSS_INDEX = 9;
   const randColor = () => randPick(FIGHTER_COLORS);
-  const isRainbowUser = (name) => String(name || "") === "Rainbow";
-  const isMonochromeUser = (name) => String(name || "") === "Monochrome";
-  const isTransparentUser = (name) => String(name || "") === "Transparent";
-  const getLockedSecretColor = (name) => isRainbowUser(name) ? "rainbow" : isMonochromeUser(name) ? "monochrome" : isTransparentUser(name) ? "transparent" : null;
   const OFFLINE_ACHIEVEMENT_KEYS = FIGHTER_COLORS.map((color) => `ladder:${color}:hard`);
   const hasAchievementKey = (key) => achievements.includes(key);
   const hasAllOfflineAchievements = OFFLINE_ACHIEVEMENT_KEYS.every(hasAchievementKey);
   const hasBrownUnlocked = !!user && hasAllOfflineAchievements;
   const hasPinkUnlocked = !!user && hasAllOfflineAchievements && (Number(user?.wins) || 0) >= 50;
-  const canUseColor = (color) => color !== "brown" && color !== "pink" ? true : color === "brown" ? hasBrownUnlocked : hasPinkUnlocked;
+  const canUseColor = (color) => {
+    if (allColors(user?.username)) return true;
+    if (color === "brown") return hasBrownUnlocked;
+    if (color === "pink") return hasPinkUnlocked;
+    return true;
+  };
   const lockTextForColor = (color) => color === "brown"
     ? "Complete Every Ladder Achievement To Unlock"
     : color === "pink"
     ? "Complete Every Achievement Except Rainbow Slayer To Unlock"
     : "";
-  const selectableColorsForCurrentMode = () => ONLINE_FIGHTER_COLORS;
   const formatWlrValue = (wins, losses, fallback) => {
     const ratio = typeof fallback !== "undefined" ? Number(fallback) : (Number(wins) || 0) / Math.max(1, Number(losses) || 0);
     return Number.isFinite(ratio) ? ratio.toFixed(2) : "0.00";
@@ -1041,7 +1043,7 @@ const toggleFullscreen = async () => {
       return {
         ...base,
         practiceDummy: true,
-        humans: [{ slot: "p1", team: 1, color: p1Color }],
+        humans: [{ slot: "p1", team: 1, color: offlineColor }],
         ai: [{ slot: "dummy", team: 2, color: opp1Color || randColor(), dummy: true }],
         difficulty: "easy",
         stage: stage || "default",
@@ -1051,7 +1053,7 @@ const toggleFullscreen = async () => {
     if (mode === "single") {
       return {
         ...base,
-        humans: [{ slot: "p1", team: 1, color: p1Color }],
+        humans: [{ slot: "p1", team: 1, color: offlineColor }],
         ai: [{ slot: "ai1", team: 2, color: opp1Color, dummy: false }],
         difficulty: difficulty || "easy",
         stage: stage || "default",
@@ -1062,7 +1064,7 @@ const toggleFullscreen = async () => {
       return {
         ...base,
         humans: [
-          { slot: "p1", team: 1, color: p1Color },
+          { slot: "p1", team: 1, color: offlineColor },
           { slot: "p2", team: 2, color: p2Color },
         ],
         ai: [],
@@ -1075,7 +1077,7 @@ const toggleFullscreen = async () => {
       return {
         ...base,
         humans: [
-          { slot: "p1", team: 1, color: p1Color },
+          { slot: "p1", team: 1, color: offlineColor },
           { slot: "p2", team: 1, color: p2Color },
         ],
         ai: [
@@ -1098,7 +1100,7 @@ const toggleFullscreen = async () => {
       return {
         ...base,
         ladder: true,
-        humans: [{ slot: "p1", team: 1, color: p1Color }],
+        humans: [{ slot: "p1", team: 1, color: offlineColor }],
         ai: [{ slot: "ai1", team: 2, color: oppColor, dummy: false }],
         difficulty: isLast ? "hard" : difficulty || diffByStep,
         stage: stage || "default",
@@ -1107,7 +1109,7 @@ const toggleFullscreen = async () => {
     }
 
     return { ...base, humans: [], ai: [], difficulty: null, stage: "default" };
-  }, [mode, p1Color, p2Color, opp1Color, opp2Color, difficulty, stage, ladderIndex, ladderOppOrder, matched, onlinePlayerNames]);
+  }, [mode, offlineColor, p1Color, p2Color, opp1Color, opp2Color, difficulty, stage, ladderIndex, ladderOppOrder, matched, onlinePlayerNames]);
 
   useEffect(() => {
     const handleUnlock = () => unlockAudio();
@@ -1385,7 +1387,7 @@ const toggleFullscreen = async () => {
             </div>
           ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
-            {ONLINE_FIGHTER_COLORS.map((c) => {
+            {playerColors.map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard
@@ -1450,23 +1452,50 @@ const toggleFullscreen = async () => {
     );
   };
 
-  const GlobalSettingsButton = () => (
-    <button
-      className={`${menuStep === "playing" ? "fixed bottom-6 right-6" : "fixed top-6 right-6"} z-40 bg-white/90 backdrop-blur border border-gray-200 rounded-2xl px-4 py-3 hover:bg-white transition flex items-center gap-2`}
-      onClick={() => { setSettingsTab(menuStep === "playing" ? "moves" : "keyboard"); setSettingsOpen(true); }}
-    >
-      <span className="text-lg">⚙️</span>
-      <span className="text-sm text-gray-800 font-light">Settings</span>
-    </button>
-  );
+  const GlobalSettingsButton = () => {
+    const buttonStyle = "bg-white/95 border border-gray-300 rounded-xl px-4 py-2 hover:bg-white shadow-sm text-sm font-medium text-gray-900";
+    return (
+      <div className={`fixed right-6 z-40 flex gap-2 ${menuStep === "playing" ? "bottom-2" : "top-6"}`}>
+        {menuStep === "playing" && <button className={buttonStyle} onClick={toggleMatchSettings}>Move List</button>}
+        <button className={buttonStyle} onClick={() => { setSettingsTab("keyboard"); setSettingsOpen(true); }}>
+          Settings
+        </button>
+      </div>
+    );
+  };
 
-  const SettingsModal = () => {
-    if (!settingsOpen) return null;
+  const MovesModal = () => {
+    if (!settingsOpen || settingsTab !== "moves") return null;
     const match = onlineMatchRef.current;
     const slot = match?.slot || (match?.side==="right"?"p2":"p1");
     const players = fightersRef.current.filter(f => match ? f.id===slot : f.human);
     const device = deviceRef.current;
 
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/40" onClick={() => setSettingsOpen(false)} />
+        <div role="dialog" aria-label="Move List" className="relative bg-white rounded-3xl w-[920px] max-w-[94vw] max-h-[90vh] overflow-y-auto p-8">
+          <div className="flex items-center justify-between">
+            <h2 className="text-2xl font-semibold">Move List</h2>
+            <button className="rounded-xl px-4 py-2 border hover:bg-gray-50" onClick={() => setSettingsOpen(false)}>Close</button>
+          </div>
+          {players.length>0 && <MoveList
+            players={players} device={device}
+            bindings={[device==="keyboard" ? p1Binds : p1ControllerBinds, p2Binds]}
+            training={mode==="practice" && training}
+            onTrain={changes => {
+              trainingRef.current = {...trainingRef.current,...changes};
+              setTraining(trainingRef.current);
+            }}
+          />}
+        </div>
+      </div>
+    );
+  };
+
+  const SettingsModal = () => {
+    if (!settingsOpen || settingsTab === "moves") return null;
+    const match = onlineMatchRef.current;
     const Row = ({ title, player, action, currentKey }) => {
       const active =
         (!listeningFor?.type || listeningFor?.type === "keyboard") &&
@@ -1655,7 +1684,6 @@ const toggleFullscreen = async () => {
 
           <div className="mt-6 flex flex-wrap gap-3">
             {[
-              ...(menuStep==="playing" ? [["moves","Move List"]] : []),
               ["keyboard", "Keyboard + Audio"],
               ["controller", "Controller (P1)"],
             ].map(([tab, label]) => (
@@ -1679,15 +1707,6 @@ const toggleFullscreen = async () => {
             ))}
           </div>
 
-          {settingsTab === "moves" && players.length>0 && <MoveList
-            players={players} device={device}
-            bindings={[device==="keyboard" ? p1Binds : p1ControllerBinds, p2Binds]}
-            training={mode==="practice" && training}
-            onTrain={changes => {
-              trainingRef.current = {...trainingRef.current,...changes};
-              setTraining(trainingRef.current);
-            }}
-          />}
           {settingsTab === "keyboard" && (
             <>
               <div className="mt-6 rounded-3xl border border-gray-200 bg-gray-50 p-5">
@@ -1823,7 +1842,7 @@ const toggleFullscreen = async () => {
           </div>
 
           <div className="mt-4 text-xs text-gray-500 font-light">
-            {settingsTab === "moves" ? "" : settingsTab === "controller"
+            {settingsTab === "controller"
               ? "Tip: Connect a controller, click Change, then press a button or move a stick. Controller binds only affect Player 1."
               : "Tip: Click Change, press one key, and it will automatically save. Duplicate keys are removed from the other player so controls do not overlap."}
           </div>
@@ -1986,7 +2005,13 @@ const toggleFullscreen = async () => {
       >
         <div className="mb-6">
           <svg viewBox="0 0 90 100" className="w-24 h-32 mx-auto" aria-hidden="true">
-            {["#10172a", color==="white" ? "#fff" : border].map((stroke,i)=>(
+            <defs>
+              <linearGradient id={'swatch-'+color} x2="0" y2="1">
+                {(color==="rainbow"?RAINBOW_COLORS:color==="monochrome"?MONOCHROME_COLORS:TRANSPARENT_COLORS)
+                  .map((hex,i,colors)=><stop key={hex} offset={i/(colors.length-1)} stopColor={hex} />)}
+              </linearGradient>
+            </defs>
+            {["#10172a", ["rainbow","monochrome","transparent"].includes(color) ? 'url(#swatch-'+color+')' : color==="white" ? "#fff" : border].map((stroke,i)=>(
               <g key={i} fill={stroke} stroke={stroke} strokeWidth={i?10:14} strokeLinecap="round" strokeLinejoin="round">
                 <path d="M43 32 L39 60 L24 74 L17 90 M39 60 L58 71 L65 90 M44 33 L29 48 L26 30 M44 36 L57 49 L72 34" fill="none"/>
                 <circle cx="47" cy="19" r="8"/>
@@ -2604,8 +2629,8 @@ const toggleFullscreen = async () => {
               : "Ladder — Pick your fighter"}
           </p>
 
-          <div className="grid grid-cols-4 gap-6">
-            {selectableColorsForCurrentMode().map((c) => {
+          <div className={playerColors.length===1 ? "flex justify-center" : "grid grid-cols-4 gap-6"}>
+            {playerColors.map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard
@@ -2650,7 +2675,7 @@ const toggleFullscreen = async () => {
           <p className="text-xl font-light text-gray-500 mb-10">{subtitle}</p>
 
           <div className="grid grid-cols-4 gap-6">
-            {selectableColorsForCurrentMode().map((c) => {
+            {selectionColors(user?.username, false).map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard
@@ -2694,7 +2719,7 @@ const toggleFullscreen = async () => {
           <p className="text-xl font-light text-gray-500 mb-10">Pick the AI Fighter 2</p>
 
           <div className="grid grid-cols-4 gap-6">
-            {selectableColorsForCurrentMode().map((c) => {
+            {selectionColors(user?.username, false).map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard
@@ -2737,7 +2762,7 @@ const toggleFullscreen = async () => {
           <p className="text-xl font-light text-gray-500 mb-10">{mode === "offline" ? "Offline 1v1 — Pick P2 Fighter" : "2v2 — Pick P2 Fighter"}</p>
 
           <div className="grid grid-cols-4 gap-6">
-            {selectableColorsForCurrentMode().map((c) => {
+            {selectionColors(user?.username, false).map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard
@@ -2947,6 +2972,7 @@ const toggleFullscreen = async () => {
         <canvas ref={canvasRef} className="absolute inset-0" />
 
         <GlobalSettingsButton />
+        <MovesModal />
         <SettingsModal />
 
         {ladderExitConfirmOpen && mode === "ladder" && (
@@ -2966,8 +2992,8 @@ const toggleFullscreen = async () => {
           </div>
         )}
 
-        <div className="absolute bottom-6 left-6 z-40 flex items-center gap-3">
-          <button onClick={onExit} className="bg-white/80 backdrop-blur border border-gray-200 rounded-2xl px-5 py-3 hover:bg-white transition">
+        <div className="absolute bottom-2 left-6 z-40 flex items-center gap-3">
+          <button onClick={onExit} className="bg-white/80 backdrop-blur border border-gray-200 rounded-xl px-5 py-2 hover:bg-white transition">
             <span className="text-sm text-gray-800 font-light">Exit</span>
           </button>
 
@@ -2976,14 +3002,14 @@ const toggleFullscreen = async () => {
               onClick={() => {
                 if (practiceRefreshRef.current) practiceRefreshRef.current();
               }}
-              className="bg-white/80 backdrop-blur border border-gray-200 rounded-2xl px-5 py-3 hover:bg-white transition"
+              className="bg-white/80 backdrop-blur border border-gray-200 rounded-xl px-5 py-2 hover:bg-white transition"
             >
               <span className="text-sm text-gray-800 font-light">Refresh</span>
             </button>
           )}
           
 
-          {ladderLabel && <div className="bg-white/80 backdrop-blur border border-gray-200 rounded-2xl px-4 py-3 text-sm font-light text-gray-800">{ladderLabel}</div>}
+          {ladderLabel && <div className="bg-white/80 backdrop-blur border border-gray-200 rounded-xl px-4 py-2 text-sm font-light text-gray-800">{ladderLabel}</div>}
         </div>
 
         {showOverlay && (

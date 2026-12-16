@@ -71,15 +71,21 @@ export default function MoveList({players,device,bindings,training,onTrain}) {
           <tr key={i+'-'+j} className={(i%2?'bg-slate-50 ':'')+(j?'':'border-t')}>
             <td className="py-2 px-2 font-medium">{item.hits?(j+1)+'. ':''}{m.name}{m.cancel?' *':''}</td>
             <td className="px-2 text-blue-800 font-medium">{j?'':commands(item.command)}</td>
-            <td className="px-2">{m.chargeStep?m.damage+'-'+(m.damage+Math.floor(m.hold/m.chargeStep)):m.ticks?m.ticks+' x '+m.drain:m.damage}</td>
+            <td className="px-2">{m.chargeStep?m.damage+'+':m.ticks?m.ticks+' x '+m.drain:m.damage}</td>
             <td className="px-2">{m.id==='pinkplus'?'Mixed':m.type}</td>
             <td className="px-2">{m.startup}{m.hold?'+':''}{m.gap?' (+'+m.gap+')':''}</td>
-            <td className="px-2">{m.active}</td><td className="px-2">{m.recovery}</td>
+            <td className="px-2">{m.channel?'Hold':m.travel?'Up to '+m.active:m.active}</td><td className="px-2">{m.recovery}</td>
             <td className="px-2">{advantage(m,false)}</td><td className="px-2">{advantage(m,true)}</td>
           </tr>))}</tbody>
       </table>}
     </div>
     {tab!==3 && <p className="text-xs mt-2 text-slate-500">{tab===2?'Per hit · Active includes cast only for projectiles · Travel adds advantage · + Hold':tab===1?'* Special cancel · (+) Extra gap before hit · KD Knockdown':'* Special cancel · KD Knockdown · First contact on level ground'}</p>}
+    {tab===2 && <p className="text-xs mt-2 text-gray-700">{{
+      black:'Hold the last button to charge. Release to fire the damage shown above your fighter.',
+      yellow:'Hold the last button to delay Lightning tether or maintain Reflect. Release to end the hold.',
+      orange:'Repeat the harpoon command while tethered to pull and stun for 2 seconds, even during cooldown.',
+      green:'Hold Regenerate for 2 seconds to start healing. Release to stop.',
+    }[p.color]}</p>}
     {training && <div className="flex gap-4 items-center flex-wrap mt-4 text-sm">
       <label>Dummy <select className="p-1 border rounded" value={training.guard} onChange={e=>onTrain({guard:e.target.value})}>
         {Object.entries({off:'Idle',duck:'Crouch',stand:'Stand block',low:'Low block',auto:'Auto block'}).map(([k,v])=><option key={k} value={k}>{v}</option>)}
