@@ -1,0 +1,90 @@
+import { useEffect, useRef, useState } from 'react'
+import { books } from '../server/combat/moves.js'
+import { commandText, label } from './bindings.js'
+
+const tabs=['Normals','Strings','Special Moves','Finishing Moves']
+const signed=n=>n>0?'+'+n:n
+
+function advantage(m,block) {
+  if (m.type==='Self' || m.type==='Counter' || (block && m.type==='Unblockable')) return '—'
+  if (!block && m.knockdown) return signed(m.hit)+' KD'
+  if (!block && m.launch) return signed(m.hit)+' Air'
+  if (!block && m.freeze) return signed(m.hit)+' Freeze'
+  return signed(block?m.block:m.hit)
+}
+
+export default function MoveList({players,device,bindings,training,onTrain}) {
+  const [index,select]=useState(0)
+  const [tab,setTab]=useState(0)
+  const panel=useRef(null)
+  const p=players[index] || players[0]
+  const book=books[p.color]
+  const binds=bindings[index]
+  const commands=cmd=>commandText(cmd,binds,device,p.facing)
+  const rows=[Object.values(book.normals),book.strings,book.specials,book.finishers][tab]
+
+  useEffect(()=>{
+    let frame,prev={},next=0
+    function navigate(key) {
+      if (key==='ArrowLeft' || key==='ArrowRight') {
+        setTab(t=>(t+(key==='ArrowRight'?1:3))%4)
+        panel.current.scrollTop=0
+      } else if (key==='ArrowUp' || key==='ArrowDown') panel.current.scrollBy(0,key==='ArrowUp'?-70:70)
+      else if (key==='PageDown' || key==='PageUp') select(i=>(i+1)%players.length)
+      else return false
+      return true
+    }
+    const keyDown=e=>{
+      if (e.target.tagName!=='SELECT' && navigate(e.key)) e.preventDefault()
+    }
+    const poll=now=>{
+      const pad=Array.from(navigator.getGamepads?.() || []).find(Boolean)
+      if (pad) {
+        const held=i=>pad.buttons[i]?.pressed
+        const state={ArrowLeft:held(14)||pad.axes[0]<-.5,ArrowRight:held(15)||pad.axes[0]>.5,
+          ArrowUp:held(12)||pad.axes[1]<-.5,ArrowDown:held(13)||pad.axes[1]>.5,PageDown:held(5)}
+        for (const k of Object.keys(state)) if (state[k] && (!prev[k] || now>next)) {
+          navigate(k)
+          next=now+(prev[k]?120:330)
+        }
+        prev=state
+      }
+      frame=requestAnimationFrame(poll)
+    }
+    frame=requestAnimationFrame(poll)
+    window.addEventListener('keydown',keyDown)
+    return ()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',keyDown)}
+  },[players.length])
+
+  return <section className="mt-5 text-gray-900">
+    <div className="flex flex-wrap items-center gap-2 mb-3">
+      {players.map((f,i)=><button key={f.id} onClick={()=>select(i)} className={'capitalize px-3 py-1 rounded-lg font-semibold '+(i===index?'bg-blue-100':'bg-gray-100')}>{f.color}</button>)}
+      <span className="ml-auto text-xs">Combo Breaker <kbd className="bg-blue-100 rounded px-2 py-1">{label(binds.breaker,device)}</kbd></span>
+    </div>
+    <div className="flex gap-1 flex-wrap mb-2">
+      {tabs.map((t,i)=><button key={t} onClick={()=>{setTab(i);panel.current.scrollTop=0}} className={'px-3 py-2 rounded-lg text-sm '+(tab===i?'bg-slate-900 text-white':'bg-gray-100')}>{t}</button>)}
+    </div>
+    <div className="overflow-auto rounded-xl border" style={{maxHeight:'39vh'}} ref={panel}>
+      {tab!==3 && <table className="w-full text-xs text-left whitespace-nowrap tabular-nums">
+        <thead className="sticky top-0 bg-slate-100"><tr>{['Move','Command','Damage','Type','Startup','Active','Recovery','Hit','Block'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
+        <tbody>{rows.flatMap((item,i)=>(item.hits || [item]).map((m,j)=>
+          <tr key={i+'-'+j} className={(i%2?'bg-slate-50 ':'')+(j?'':'border-t')}>
+            <td className="py-2 px-2 font-medium">{item.hits?(j+1)+'. ':''}{m.name}{m.cancel?' *':''}</td>
+            <td className="px-2 text-blue-800 font-medium">{j?'':commands(item.command)}</td>
+            <td className="px-2">{m.chargeStep?m.damage+'-'+(m.damage+Math.floor(m.hold/m.chargeStep)):m.ticks?m.ticks+' x '+m.drain:m.damage}</td>
+            <td className="px-2">{m.id==='pinkplus'?'Mixed':m.type}</td>
+            <td className="px-2">{m.startup}{m.hold?'+':''}{m.gap?' (+'+m.gap+')':''}</td>
+            <td className="px-2">{m.active}</td><td className="px-2">{m.recovery}</td>
+            <td className="px-2">{advantage(m,false)}</td><td className="px-2">{advantage(m,true)}</td>
+          </tr>))}</tbody>
+      </table>}
+    </div>
+    {tab!==3 && <p className="text-xs mt-2 text-slate-500">{tab===2?'Per hit · Active includes cast only for projectiles · Travel adds advantage · + Hold':tab===1?'* Special cancel · (+) Extra gap before hit · KD Knockdown':'* Special cancel · KD Knockdown · First contact on level ground'}</p>}
+    {training && <div className="flex gap-4 items-center flex-wrap mt-4 text-sm">
+      <label>Dummy <select className="p-1 border rounded" value={training.guard} onChange={e=>onTrain({guard:e.target.value})}>
+        {Object.entries({off:'Idle',duck:'Crouch',stand:'Stand block',low:'Low block',auto:'Auto block'}).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+      </select></label>
+      {['boxes','frames'].map(k=><label key={k}><input type="checkbox" checked={training[k]} onChange={e=>onTrain({[k]:e.target.checked})}/> {k==='boxes'?'Hitboxes':'Frame data'}</label>)}
+    </div>}
+  </section>
+}

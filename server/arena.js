@@ -1,0 +1,48 @@
+import { createMatch, fixedClock, snapshot, step } from './combat/match.js'
+import { queueInput } from './combat/input.js'
+
+export function onlineConfig(match) {
+  const team=match.mode==='2v2'
+  const humans=[], ai=[]
+  for (const slot of team?['p1','p2','e1','e2']:['p1','p2']) {
+    const player=match[slot] || match.players[slot==='e1'?2:3]
+    const entry={slot,username:player.username,color:match[slot+'Char'],
+      team:team?player.team:slot==='p1'?1:2,aiDifficulty:match.botDifficulty || 'medium'}
+    ;(player.bot?ai:humans).push(entry)
+  }
+  return {humans,ai,stage:match.stage}
+}
+
+// No client clock, hit report, snapshot, score or slot is trusted.
+export function startArena(match,broadcast,complete) {
+  const g=createMatch(onlineConfig(match))
+  const queues={p1:[],p2:[]}
+  let last=performance.now()
+  let sentPhase=''
+  const advance=fixedClock(()=>{
+    if (g.phase==='over') return
+    step(g,{p1:queues.p1.shift(),p2:queues.p2.shift()})
+  })
+  const timer=setInterval(()=>{
+    const now=performance.now()
+    advance(now-last)
+    last=now
+    if (g.tick===match.lastTick) return
+    match.lastTick=g.tick
+    const state=snapshot(g)
+    broadcast(state,state.phase!==sentPhase || state.sounds.length>0 || g.tick%30===0)
+    sentPhase=state.phase
+    if (g.phase==='over') {
+      clearInterval(timer)
+      complete(g)
+    }
+  },1000/60)
+  return {
+    game:g,
+    stop:()=>clearInterval(timer),
+    input(socketId,raw) {
+      const slot=match.p1.socketId===socketId?'p1':match.p2.socketId===socketId?'p2':null
+      if (slot) queueInput(queues[slot],raw)
+    },
+  }
+}

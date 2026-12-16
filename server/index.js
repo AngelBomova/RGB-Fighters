@@ -1,3 +1,4 @@
+import { startArena } from './arena.js';
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -6,13 +7,13 @@ import 'dotenv/config';
 import pool, { initializeDatabase } from './db.js';
 import authRoutes from './routes/auth.js';
 import leaderboardRoutes from './routes/leaderboard.js';
-import achievementsRoutes, { unlockAchievement } from './routes/achievements.js';
+import achievementsRoutes, { unlockAchievement, unlockedFighter } from './routes/achievements.js';
 import friendsRoutes from './routes/friends.js';
-import { verifyToken, verifySocketToken } from './middleware/auth.js';
+import { verifySocketToken } from './middleware/auth.js';
 
 const app = express();
 const httpServer = createServer(app);
-const SERVER_VERSION = 'friends-reset-ai-path-v1';
+const SERVER_VERSION = 'combat-60hz-v1';
 const configuredFrontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
 const allowSocketOrigin = (origin, callback) => {
   const allowed =
@@ -68,61 +69,6 @@ app.post('/api/match/leave', async (req, res) => {
   }
 });
 
-app.post('/api/match/end', async (req, res) => {
-  try {
-    const { token, matchId, p1Rounds, p2Rounds, winnerId } = req.body || {};
-    if (!token || !matchId) {
-      return res.status(400).json({ ok: false, error: 'Missing token or matchId' });
-    }
-
-    const decoded = verifySocketToken(token);
-    const match = activeMatches.get(matchId);
-    if (!match) {
-      return res.json({ ok: true, ended: false });
-    }
-
-    if (String(match.p1.userId) !== String(decoded.id) && String(match.p2.userId) !== String(decoded.id)) {
-      return res.status(403).json({ ok: false, error: 'Not part of match' });
-    }
-
-    const finalP1Rounds = Number(p1Rounds) || 0;
-    const finalP2Rounds = Number(p2Rounds) || 0;
-    const finalWinnerId = winnerId || (finalP1Rounds > finalP2Rounds ? match.p1.userId : finalP2Rounds > finalP1Rounds ? match.p2.userId : null);
-    await processMatchResult(matchId, finalP1Rounds, finalP2Rounds, finalWinnerId);
-    return res.json({ ok: true, ended: true });
-  } catch (err) {
-    console.error('HTTP match end error:', err);
-    return res.status(500).json({ ok: false, error: String(err) });
-  }
-});
-
-app.get('/api/match/state/:matchId', (req, res) => {
-  const match = activeMatches.get(req.params.matchId);
-  if (!match || !match.latestState) {
-    return res.status(404).json({ ok: false });
-  }
-
-  return res.json({ ok: true, matchId: match.matchId, state: match.latestState });
-});
-
-app.post('/api/match/state/:matchId', async (req, res) => {
-  const match = activeMatches.get(req.params.matchId);
-  if (!match) {
-    return res.status(404).json({ ok: false });
-  }
-
-  const { state } = req.body || {};
-  if (!state) {
-    return res.status(400).json({ ok: false });
-  }
-
-  match.latestState = state;
-  io.to(match.p1.socketId).emit('state:sync', { matchId: match.matchId, state });
-  io.to(match.p2.socketId).emit('state:sync', { matchId: match.matchId, state });
-  await recordMatchResultFromState(match.matchId, state).catch((err) => console.error('state result record err', err));
-  return res.json({ ok: true });
-});
-
 const PORT = process.env.PORT || 3001;
 
 const matchmakingQueue = [];
@@ -131,7 +77,6 @@ const activeMatches = new Map();
 const socketUserMap = new Map();
 const privateInviteSessions = new Map();
 const teamInviteSessions = new Map();
-const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS || 10000);
 const STAGES = ['default', 'recursion', 'sky', 'hourglass', 'bottom'];
 const BOT_NAMES = ['PixelRival', 'NeonByte', 'StageGhost', 'ComboBot', 'RGBCPU', 'LaglessLegend', 'PrismAI', 'OrbitBot'];
 const BOT_CHARACTERS = ['red', 'blue', 'green', 'black', 'white', 'purple', 'yellow', 'orange', 'gray', 'brown', 'pink'];
@@ -162,7 +107,9 @@ function emitToMatch(match, event, payloadFactory) {
 
 async function forfeitMatch(matchId, leavingSocketId) {
   const match = activeMatches.get(matchId);
-  if (!match) return false;
+  if (!match || match.resultRecorded) return false;
+  // A disconnect during the cinematic cannot reverse a clinched result.
+  if (match.arena?.game.rounds.includes(2)) return true;
 
   if (match.mode === '2v2') {
     const leavingPlayer = match.players?.find((player) => player.socketId === leavingSocketId);
@@ -184,7 +131,7 @@ async function forfeitMatch(matchId, leavingSocketId) {
   const p2Rounds = leavingIsP1 ? 2 : 0;
 
   try {
-    await processMatchResult(matchId, p1Rounds, p2Rounds, winner.userId);
+    await processMatchResult(matchId, p1Rounds, p2Rounds, winner.userId, leavingIsP1 ? 'Team 2' : 'Team 1');
   } catch (err) {
     console.error('match forfeit db err', err);
     return false;
@@ -194,25 +141,10 @@ async function forfeitMatch(matchId, leavingSocketId) {
   return true;
 }
 
-async function recordMatchResultFromState(matchId, state) {
-  const match = activeMatches.get(matchId);
-  if (!match || match.resultRecorded) return false;
-  if (!state?.gameOver || !state?.matchWinnerText) return false;
-
-  const team1Rounds = Number(state.team1Rounds) || 0;
-  const team2Rounds = Number(state.team2Rounds) || 0;
-  const p1Rounds = state.matchWinnerText === 'Team 1' ? Math.max(team1Rounds, 2) : team1Rounds;
-  const p2Rounds = state.matchWinnerText === 'Team 2' ? Math.max(team2Rounds, 2) : team2Rounds;
-  const winnerId = match.mode === '2v2'
-    ? null
-    : state.matchWinnerText === 'Team 1'
-    ? match.p1.userId
-    : state.matchWinnerText === 'Team 2'
-      ? match.p2.userId || null
-      : null;
-
-  await processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, state.matchWinnerText);
-  return true;
+function settleArena(match) {
+  const {rounds, winner} = match.arena.game;
+  const winnerId = match.mode === '2v2' ? null : match['p'+winner].userId;
+  return processMatchResult(match.matchId, rounds[0], rounds[1], winnerId, 'Team '+winner);
 }
 
 async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerTeamText = '') {
@@ -220,6 +152,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
   if (!match) return false;
   if (match.resultRecorded) return true;
   match.resultRecorded = true;
+  match.arena?.stop();
 
   try {
     let eloChange = 0;
@@ -231,7 +164,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       emitToMatch(match, 'match:result', (socketId) => {
         const player = match.players?.find((entry) => entry.socketId === socketId);
         const winner = player ? (player.team === 1 ? p1WonText : p2WonText) : socketId === match.p1?.socketId ? p1WonText : p2WonText;
-        return { winner, newElo: 0, wins: undefined, losses: undefined, eloChange: 0 };
+        return { winner, wins: undefined, losses: undefined, eloChange: 0 };
       });
       activeMatches.delete(matchId);
       return true;
@@ -317,30 +250,14 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       const loserRounds = isP1Winner ? p2Rounds : p1Rounds;
       eloChange = winnerRounds === 2 && loserRounds === 0 ? 20 : winnerRounds === 2 && loserRounds === 1 ? 10 : 0;
 
-      if (isP1Winner) {
-        await pool.query(
-          'UPDATE users SET wins = wins + 1 WHERE id = $1',
-          [match.p1.userId]
-        );
-        await pool.query(
-          'UPDATE users SET losses = losses + 1 WHERE id = $1',
-          [match.p2.userId]
-        );
-      } else {
-        await pool.query(
-          'UPDATE users SET losses = losses + 1 WHERE id = $1',
-          [match.p1.userId]
-        );
-        await pool.query(
-          'UPDATE users SET wins = wins + 1 WHERE id = $1',
-          [match.p2.userId]
-        );
-      }
-
-      await pool.query(
-        'INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
-        [match.p1.userId, match.p2.userId, winnerId, p1Rounds, p2Rounds, eloChange]
-      );
+      await pool.batch([
+        ['UPDATE users SET wins = wins + 1, elo = elo + $1 WHERE id = $2',
+          [eloChange, winnerId]],
+        ['UPDATE users SET losses = losses + 1, elo = GREATEST(0, elo + $1) WHERE id = $2',
+          [-eloChange, isP1Winner ? match.p2.userId : match.p1.userId]],
+        ['INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
+          [match.p1.userId, match.p2.userId, winnerId, p1Rounds, p2Rounds, eloChange]],
+      ]);
 
       const loserChar = String((isP1Winner ? match.p2Char : match.p1Char) || '').toLowerCase();
       if (loserChar === 'rainbow') {
@@ -387,7 +304,9 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
     activeMatches.delete(matchId);
     return true;
     } catch (err) {
-      match.resultRecorded = false;
+      // Never replay writes after a post-commit failure.
+      activeMatches.delete(matchId);
+      emitToMatch(match, 'match:error', { error: 'Could not confirm match result' });
       console.error('Match end error:', err);
       throw err;
     }
@@ -482,6 +401,10 @@ io.on('connection', (socket) => {
 
     match.stage = resolveMapVote([match.p1Map, match.p2Map]);
     match.started = true;
+    match.arena = startArena(match, (state, reliable) => {
+      const room = io.to(socketIdsForMatch(match));
+      (reliable ? room : room.volatile).emit('state:sync', { matchId, state });
+    }, () => settleArena(match).catch(err => console.error('Result failed', err)));
 
     if (match.mode === '2v2') {
       const common = {
@@ -505,7 +428,6 @@ io.on('connection', (socket) => {
           ...common,
           side: 'left',
           slot: 'p1',
-          host: true,
         });
       }
       if (match.p2.socketId) {
@@ -513,7 +435,6 @@ io.on('connection', (socket) => {
           ...common,
           side: 'left',
           slot: 'p2',
-          host: false,
         });
       }
       return;
@@ -536,21 +457,19 @@ io.on('connection', (socket) => {
       io.to(match.p1.socketId).emit('match:start', {
         ...common,
         side: 'left',
-        host: true,
       });
     }
     if (match.p2.socketId) {
       io.to(match.p2.socketId).emit('match:start', {
         ...common,
         side: 'right',
-        host: false,
       });
     }
   };
 
   const createOnline1v1Match = async (p1, p2, { bot = false, privateMatch = false } = {}) => {
     const matchId = `${p1.socketId || 'bot'}_${p2.socketId || 'bot'}_${Date.now()}`;
-    const hostSocketId = p1.socketId || p2.socketId;
+
 
     activeMatches.set(matchId, {
       matchId,
@@ -560,7 +479,6 @@ io.on('connection', (socket) => {
       p2,
       bot,
       botDifficulty: p2.bot ? p2.difficulty : p1.bot ? p1.difficulty : null,
-      hostSocketId,
       p1Ready: !!p1.bot,
       p2Ready: !!p2.bot,
       p1Char: p1.bot ? p1.character : null,
@@ -618,7 +536,7 @@ io.on('connection', (socket) => {
     const enemy1 = { ...createBotOpponent(), username: randomChoice(BOT_NAMES), team: 2, slot: 'e1' };
     const enemy2 = { ...createBotOpponent(), username: randomChoice(BOT_NAMES), team: 2, slot: 'e2' };
     const matchId = `2v2_${p1.socketId}_${p2.socketId}_${Date.now()}`;
-    const hostSocketId = p1.socketId;
+
     const players = [
       { ...p1, team: 1, slot: 'p1' },
       { ...p2, team: 1, slot: 'p2' },
@@ -633,7 +551,6 @@ io.on('connection', (socket) => {
       p1: players[0],
       p2: players[1],
       players,
-      hostSocketId,
       bot: true,
       p1Ready: false,
       p2Ready: false,
@@ -713,6 +630,8 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (matchmakingQueue.some(p => p.userId === userId) ||
+        [...activeMatches.values()].some(m => m.p1.userId === userId || m.p2.userId === userId)) return;
     const queuePlayer = { socketId: socket.id, userId, username, side, mode };
     const opponentIndex = matchmakingQueue.findIndex((player) => player.mode === mode && player.socketId !== socket.id);
     if (opponentIndex !== -1) {
@@ -846,10 +765,10 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('char:selected', (data) => {
+  socket.on('char:selected', async (data) => {
     const { matchId, character } = data || {};
     const match = activeMatches.get(matchId);
-    if (!match) return;
+    if (!match || match.started) return;
 
     // ensure socket is participant
     if (socket.id !== match.p1.socketId && socket.id !== match.p2.socketId) return;
@@ -863,6 +782,20 @@ io.on('connection', (socket) => {
         : playerUsername === 'Transparent'
           ? 'transparent'
           : character;
+    if (!BOT_CHARACTERS.includes(selectedCharacter) &&
+        !['Rainbow','Monochrome','Transparent'].includes(playerUsername)) return;
+    const revision = socket.selectionRevision = (socket.selectionRevision || 0) + 1;
+    try {
+      if (!await unlockedFighter(socket.userId, playerUsername, selectedCharacter)) {
+        socket.emit('match:error', { error: 'Fighter is locked' });
+        return;
+      }
+    } catch (error) {
+      console.error('Character validation failed', error);
+      socket.emit('match:error', { error: 'Could not verify fighter unlock' });
+      return;
+    }
+    if (match.started || activeMatches.get(matchId) !== match || socket.selectionRevision !== revision) return;
     if (isP1) {
       match.p1Char = selectedCharacter;
       match.p1Ready = true;
@@ -879,7 +812,7 @@ io.on('connection', (socket) => {
   socket.on('map:selected', (data) => {
     const { matchId, stage } = data || {};
     const match = activeMatches.get(matchId);
-    if (!match || !STAGES.includes(stage)) return;
+    if (!match || match.started || !STAGES.includes(stage)) return;
     if (socket.id !== match.p1.socketId && socket.id !== match.p2.socketId) return;
 
     if (socket.id === match.p1.socketId) {
@@ -894,41 +827,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('input:send', (data) => {
-    const { matchId, inputs } = data || {};
-    const match = activeMatches.get(matchId);
-    if (!match) return;
-
-    if (match.mode === '2v2') {
-      const player = match.players?.find((entry) => entry.socketId === socket.id);
-      if (!player) return;
-      socketIdsForMatch(match).forEach((socketId) => {
-        if (socketId !== socket.id) io.to(socketId).emit('input:opponent', { matchId, inputs, slot: player.slot });
-      });
-      return;
-    }
-
-    // only accept inputs from participants
-    if (socket.id !== match.p1.socketId && socket.id !== match.p2.socketId) return;
-
-    // relay inputs to opponent
-    const isP1 = socket.id === match.p1.socketId;
-    if (isP1) {
-      if (match.p2.socketId) io.to(match.p2.socketId).emit('input:opponent', { matchId, inputs });
-    } else {
-      if (match.p1.socketId) io.to(match.p1.socketId).emit('input:opponent', { matchId, inputs });
-    }
-  });
-
-  socket.on('state:sync', (data) => {
-    const { matchId, state } = data || {};
-    const match = activeMatches.get(matchId);
-    if (!match) return;
-    const isAuthority = socket.id === match.hostSocketId || socket.id === match.p1.socketId;
-    if (!isAuthority) return;
-    match.latestState = state;
-    if (match.p1.socketId) io.to(match.p1.socketId).emit('state:sync', { matchId, state });
-    if (match.p2.socketId) io.to(match.p2.socketId).emit('state:sync', { matchId, state });
-    recordMatchResultFromState(matchId, state).catch((err) => console.error('socket state result record err', err));
+    activeMatches.get(data?.matchId)?.arena?.input(socket.id, data?.inputs);
   });
 
   socket.on('queue:cancel', () => {
@@ -957,27 +856,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('match:end', async (data, ack) => {
-    const { matchId, p1Rounds, p2Rounds, winnerId } = data || {};
-    const match = activeMatches.get(matchId);
-    if (!match) {
-      if (typeof ack === 'function') ack({ ok: false });
-      return;
-    }
-    if (socket.id !== match.p1.socketId && socket.id !== match.p2.socketId) {
-      if (typeof ack === 'function') ack({ ok: false });
-      return;
-    }
-    const finalWinnerId = winnerId || (p1Rounds > p2Rounds ? match.p1.userId : p2Rounds > p1Rounds ? match.p2.userId : null);
-    try {
-      await processMatchResult(matchId, p1Rounds, p2Rounds, finalWinnerId, p1Rounds > p2Rounds ? 'Team 1' : p2Rounds > p1Rounds ? 'Team 2' : '');
-      if (typeof ack === 'function') ack({ ok: true });
-    } catch (err) {
-      console.error('match:end process err', err);
-      if (typeof ack === 'function') ack({ ok: false });
-    }
-  });
-
   socket.on('disconnect', () => {
     console.log(`Player disconnected: ${socket.id}`);
     const queueIndex = matchmakingQueue.findIndex((p) => p.socketId === socket.id);
@@ -1000,14 +878,6 @@ io.on('connection', (socket) => {
     socketUserMap.delete(socket.id);
   });
 });
-
-function calculateEloChange(p1Rounds, p2Rounds) {
-  if (p1Rounds === 2 && p2Rounds === 0) return 20;
-  if (p1Rounds === 2 && p2Rounds === 1) return 10;
-  if (p1Rounds === 1 && p2Rounds === 2) return -10;
-  if (p1Rounds === 0 && p2Rounds === 2) return -20;
-  return 0;
-}
 
 async function start() {
   try {

@@ -14,7 +14,7 @@ export function verifyToken(req, res, next) {
     req.userId = decoded.id;
     req.username = decoded.username;
     next();
-  } catch (err) {
+  } catch {
     return res.status(401).json({ error: 'Invalid token' });
   }
 }

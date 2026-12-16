@@ -58,5 +58,15 @@ router.post('/ladder', verifyToken, async (req, res) => {
   }
 });
 
+export async function unlockedFighter(userId, username, color) {
+  if (color !== 'brown' && color !== 'pink') return true;
+  const { rows } = await pool.query('SELECT achievement_key FROM achievements WHERE user_id = $1', [userId]);
+  const keys = new Set([...defaultAchievementsForUsername(username), ...rows.map(r => r.achievement_key)]);
+  if (!OFFLINE_ACHIEVEMENTS.every(key => keys.has(key))) return false;
+  if (color === 'brown') return true;
+  const stats = await pool.query('SELECT wins FROM users WHERE id = $1', [userId]);
+  return Number(stats.rows[0]?.wins) >= 50;
+}
+
 export { unlockAchievement };
 export default router;

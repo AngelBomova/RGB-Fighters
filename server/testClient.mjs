@@ -6,7 +6,7 @@ if (!TOKEN) {
   process.exit(1);
 }
 
-const socket = io('http://localhost:3001', { auth: { token: TOKEN } });
+const socket = io(process.env.TEST_URL || 'http://localhost:3001', { auth: { token: TOKEN } });
 
 socket.on('connect', () => {
   console.log('connected', socket.id);
@@ -22,6 +22,7 @@ socket.on('char:selectStart', (d) => {
   // auto-select first color
   setTimeout(() => {
     socket.emit('char:selected', { matchId: d.matchId, character: 'red' });
+    socket.emit('map:selected', { matchId: d.matchId, stage: 'default' });
     console.log('selected red');
   }, 1000);
 });

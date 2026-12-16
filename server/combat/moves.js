@@ -1,0 +1,177 @@
+// Frame 1 is the input tick. Startup is the first active frame. Advantage is
+// measured from first contact, before cancels, late hits, status or air time.
+export const knockdownFrames = 44
+export const gravity = 1.2
+export const juggleGravity = .19
+
+export function move(name, pose, type, damage, startup, active, recovery, hit, block, range, push, options = {}) {
+  const remaining = active - 1 + recovery
+  const hitstun = Math.max(0, remaining + hit)
+  const blockstun = Math.max(0, remaining + block)
+  // First actionable frame after a launch from level ground, with no platforms.
+  const flight = options.launch ? Math.ceil(2 * options.launch / (gravity + juggleGravity) - 1) : 0
+  const lock = flight || options.knockdown ? flight + knockdownFrames :
+    Math.max(hitstun, (options.freeze || 0) - 1)
+  return { name, pose, type, damage, startup, active, recovery, hitstun, blockstun,
+    hit: lock - remaining, block: blockstun - remaining, total: startup + remaining,
+    range, push, ...options }
+}
+
+const cancel = { cancel: true }
+const down = { knockdown: 'fall' }
+const roll = { knockdown: 'roll' }
+const normals = {
+  1: move('Jab','jab','High',3,7,2,10,5,-2,46,3,cancel),
+  2: move('Cross','cross','Mid',5,11,3,14,4,-4,51,5,cancel),
+  3: move('Roundhouse','highKick','High',7,13,4,17,6,-5,62,12),
+  4: move('Shin kick','lowKick','Low',5,14,3,15,2,-6,55,7,cancel),
+  F1: move('Step jab','straight','Mid',4,10,3,13,3,-3,55,4,cancel),
+  F2: move('Driving fist','cross','Mid',6,13,3,16,5,-5,58,6,cancel),
+  F3: move('Front kick','kick','Mid',6,14,4,16,5,-6,62,5,cancel),
+  F4: move('Axe kick','axe','Overhead',9,23,4,23,6,-13,59,15,down),
+  B1: move('Backfist','backhand','High',5,9,3,13,4,1,48,8,cancel),
+  B2: move('Hammer fist','hammer','Overhead',7,21,3,19,4,-10,52,6,cancel),
+  B3: move('Wheel kick','wheel','High',9,18,4,20,9,-9,66,18,{launch:15}),
+  B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,68,15,down),
+  D1: move('Body poke','jab','Mid',2,7,2,11,3,-4,44,5),
+  D2: move('Uppercut','upper','Mid',12,12,5,24,9,-17,49,16,{launch:19}),
+  D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,47,6,cancel),
+  D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,57,8),
+  J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,45,5),
+  J2: move('Diving fist','hammer','Overhead',6,12,6,13,6,-4,52,8,cancel),
+  J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,65,12),
+  J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,59,15,down),
+}
+
+// Follow-ups are separate moves. gap is extra recovery before the next link.
+// A strong hit confirm can replace a cancelable follow-up with a special.
+const links = {
+  tap: move('Double jab','cross','Mid',3,6,2,11,6,-2,51,3,cancel),
+  drive: move('Blast kick','kick','Mid',9,11,4,20,6,-11,65,65,roll),
+  cart: move('Cartwheel','cartwheel','Overhead',10,18,5,22,7,-13,67,52,down),
+  shove: move('Palm thrust','straight','Mid',6,10,3,15,5,-3,62,58),
+  hook: move('Hook','backhand','High',5,8,3,12,5,1,55,8,cancel),
+  body: move('Rib strike','cross','Mid',4,9,3,13,4,-3,57,4,cancel),
+  heel: move('Heel drop','axe','Overhead',9,20,4,21,7,-12,63,15,{...down,gap:5}),
+  reap: move('Leg reap','sweep','Low',7,12,4,19,4,-10,68,20,down),
+  lift: move('Rising knee','knee','Mid',6,13,4,20,6,-11,57,9,{launch:17}),
+  arc: move('Arc kick','wheel','High',8,12,3,17,6,-5,66,24),
+  sting: move('Heel sting','lowKick','Low',4,10,3,15,1,-6,62,9,cancel),
+  crush: move('Crushing blow','hammer','Overhead',8,17,4,20,4,-9,58,12,{gap:7,cancel:true}),
+}
+
+// Route syntax: opening normal, then button:follow-up. Keep every prefix unambiguous.
+const routes = {
+  red: ['1 1:tap 2:drive','F3 3:cart','F2 F1:shove','2 1:body 4:reap','B1 2:hook 3:heel','B2 4:sting'],
+  blue: ['1 2:body 3:lift','F1 1:tap 4:sting','B2 2:shove','4 3:heel','F3 1:hook'],
+  green: ['2 4:sting 1:shove','F1 3:arc','B1 4:reap','4 2:body 3:lift','F2 2:crush'],
+  black: ['1 2:body 4:reap','B2 3:lift','F2 1:tap 2:crush','3 4:sting','B1 1:shove'],
+  white: ['1 1:tap 3:arc','F1 2:hook','B1 3:lift','2 4:sting 4:reap','F3 2:crush'],
+  purple: ['1 3:lift','2 1:tap 2:body','4 3:cart','F1 4:sting','B1 2:body 3:arc'],
+  yellow: ['1 1:tap 4:sting','F1 3:lift','B1 1:tap 2:shove','F3 4:reap','2 3:heel'],
+  orange: ['2 2:body 3:drive','F2 4:reap','B2 1:hook','3 2:crush','1 4:sting 3:lift'],
+  gray: ['2 3:lift','F2 2:shove','B2 4:reap','3 3:heel','F1 1:body 2:crush'],
+  brown: ['1 2:body 1:hook','B1 4:sting 3:lift','F3 2:shove','4 4:reap','F2 3:heel'],
+  pink: ['1 4:sting 2:body','2 1:hook 3:lift','F1 3:cart','B1 2:shove','4 1:tap 4:reap'],
+  transparent: ['B2 2:crush','F1 4:reap','1 2:tap 3:lift','F3 1:body 4:sting','2 3:drive'],
+  monochrome: ['F2 2:body 3:lift','3 4:reap','B2 3:drive','1 1:tap 2:crush','2 1:shove'],
+  rainbow: ['1 2:body 3:cart','F3 4:sting 2:shove','B1 3:lift','4 1:hook 3:arc','2 4:reap'],
+}
+
+function special(command, id, name, type, damage, startup, active, recovery, cooldown, options = {}) {
+  const { pose = 'cast', hitstun = 16, blockstun = 10, range = 900, push = 12 } = options
+  const tail = active - 1 + recovery
+  return move(name,pose,type,damage,startup,active,recovery,hitstun-tail,blockstun-tail,range,push,
+    { command, id, cooldown, special:true, ...options })
+}
+const guard = { pose:'guard', range:0, hitstun:0, blockstun:0 }
+const specials = {
+  red: [
+    special('FB1','fireball','Fireball','High',5,14,1,20,54,{speed:8}),
+    special('BF4','dash','Blazing dash','Mid',4,12,8,10,120,{pose:'straight',range:52,launch:22,push:7,travel:16}),
+    special('DB2','fireanti','Flame halo','Unblockable',4,15,5,10,60,{pose:'upper',range:96,launch:21,push:6}),
+  ],
+  blue: [
+    special('BF1','iceball','Ice ball','High',4,17,1,25,252,{speed:7,freeze:120}),
+    special('DF2','sloworb','Glacial orb','Mid',9,22,1,23,240,{speed:2.2,launch:17}),
+    special('DB4','snowflake','Snowflake','High',3,12,1,16,30,{speed:10,radius:15}),
+  ],
+  green: [
+    special('DF1','poisonorb','Poison drain','Unblockable',0,32,1,25,132,{speed:12,push:0,hitstun:0,ticks:5,drain:1}),
+    special('DD2','heal','Regenerate','Self',0,24,120,12,210,guard),
+    special('DB3','greenarc','Toxic arc','Unblockable',4,26,1,21,90),
+  ],
+  black: [
+    special('BF2','blackball','Void seal','Mid',7,19,1,23,132,{launch:16}),
+    special('DB1','chargeball','Charged void','Mid',8,16,1,24,192,{hold:120,chargeStep:12}),
+    special('DD4','haste','Time bend','Self',0,60,1,10,600,guard),
+  ],
+  white: [
+    special('BF4','whiteball','Low light','Low',5,16,1,18,60,{speed:8}),
+    special('DB2','whitedrop','Light drop','Overhead',8,22,1,21,180,{launch:18}),
+    special('DF1','tripleball','Triple ray','High',5,20,1,25,120,{speed:11}),
+  ],
+  purple: [
+    special('FB2','purpleball','Amplify','High',4,16,1,19,108,{speed:12}),
+    special('DD3','boost','Overdrive','Self',0,60,1,10,780,guard),
+    special('BF4','purpleroll','Psychic roll','Low',6,15,32,19,120,{pose:'roll',range:39,travel:10,launch:18}),
+  ],
+  yellow: [
+    special('BF1','yellowspear','Lightning tether','Mid',2,18,1,23,300,{speed:20,freeze:90,push:0}),
+    special('DB2','reflect','Reflect','Self',0,6,60,11,86,guard),
+    special('DF4','yellowwave','Rising current','Low',5,30,1,19,90,{launch:17}),
+  ],
+  orange: [
+    special('BF2','shotgunpellet','Scatter shot','Mid',4,18,1,23,120),
+    special('DD3','downshot','Blast jump','Overhead',4,14,1,17,120),
+    special('FB1','orangeharpoon','Harpoon / pull','Mid',2,14,1,18,180,{speed:14,push:0}),
+  ],
+  gray: [
+    special('FB1','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:86}),
+    special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{pose:'wheel',range:112,push:22}),
+    special('DB4','graypeak','Stone peak','Low',6,19,1,19,120,{range:64,hitstun:60}),
+  ],
+  brown: [
+    special('BF3','brownshift','Earth shift','Mid',5,16,60,15,300,{range:31,travel:12,freeze:90}),
+    special('DD2','armor','Stone skin','Self',0,60,1,12,900,guard),
+    special('DF1','browncolorball','Mimic','High',2,15,1,18,60,{speed:8}),
+  ],
+  pink: [
+    special('DF1','pinkplus','Eight points','High',4,17,1,22,120),
+    special('DB2','parry','Counter','Counter',7,5,30,16,120,{pose:'guard',launch:18,range:0}),
+    special('DD4','pinkteleport','Mark / return','Unblockable',4,30,1,18,300,{range:72,launch:18}),
+  ],
+  transparent: [
+    special('DF3','transparentrise','Burrow','Unblockable',12,28,5,22,480,{pose:'upper',range:48,launch:20,hold:150}),
+    special('DD2','transparentpound','Ground pound','Unblockable',9,60,18,22,360,{pose:'hammer',freeze:100}),
+    special('BF1','transparentdebuff','Weaken','Mid',7,18,1,20,180,{speed:12}),
+  ],
+  monochrome: [
+    special('BF1','monochromeball','Tracking missile','Overhead',3,19,1,19,60,{homing:true,speed:8.5,launch:16}),
+    special('DB4','monochromewave','Null wave','Unblockable',12,38,1,27,480,{speed:7.5,radius:16,freeze:110}),
+    special('DF2','monochromegrab','Long throw','Unblockable',17,30,8,26,240,{pose:'straight',range:124,launch:17,push:98}),
+  ],
+  rainbow: [
+    special('BF1','rainbowball','Prism turret','High',3,24,180,24,600,{homing:true,speed:12}),
+    special('DD2','summon','Call ally','Self',0,36,1,20,1200,guard),
+    special('DB3','rainbowgrenade','Prism grenade','Unblockable',18,32,1,24,300,{launch:19}),
+  ],
+}
+
+export const roster = Object.keys(routes)
+export const books = Object.fromEntries(roster.map(color => {
+  const strength = color === 'rainbow' ? 2 : color === 'monochrome' ? 1.5 : 1
+  const scale = (m,command) => ({...m, command, damage:m.damage*strength})
+  const base = Object.fromEntries(Object.entries(normals).map(([k,m]) => [k,scale(m,k)]))
+  const strings = routes[color].map(route => {
+    const [first,...rest] = route.split(' ')
+    const hits = [base[first], ...rest.map(part => {
+      const [key,link] = part.split(':')
+      return scale(links[link],key)
+    })]
+    return { name:hits.at(-1).name, command:hits.map(m => m.command).join(' '), hits }
+  })
+  return [color,{ normals:base, strings, specials:specials[color], finishers:[] }]
+}))
+export const active = action => !!action && action.frame >= action.move.startup &&
+  action.frame < action.move.startup + action.move.active

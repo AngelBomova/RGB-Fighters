@@ -26,7 +26,10 @@ async function initPostgres() {
 
 async function initSqlite() {
   try {
-    const mod = await import('better-sqlite3');
+    const mod = await import('better-sqlite3').catch(async err => {
+      if (err.code !== 'ERR_MODULE_NOT_FOUND' || process.env.NODE_ENV === 'production') throw err;
+      return { default: (await import('node:sqlite')).DatabaseSync };
+    });
     const Database = mod.default || mod;
     const dbFile = process.env.SQLITE_DB_FILE || path.join(__dirname, 'db.sqlite');
     const db = new Database(dbFile);
@@ -41,6 +44,19 @@ async function initSqlite() {
     };
 
     const wrapper = {
+      batch(statements) {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          for (const [sql, params] of statements) {
+            const { convertedSql, convertedParams } = convertPostgresPlaceholders(sql.replace(/GREATEST\(/g, 'max('), params);
+            db.prepare(convertedSql).run(...convertedParams);
+          }
+          db.exec('COMMIT');
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+      },
       async query(sql, params = []) {
         try {
           const { convertedSql: converted, convertedParams } = convertPostgresPlaceholders(sql, params);
@@ -64,9 +80,6 @@ async function initSqlite() {
           console.error('SQLite query error:', {
             message: err?.message,
             sql,
-            convertedSql: typeof converted !== 'undefined' ? converted : null,
-            params,
-            convertedParams: typeof convertedParams !== 'undefined' ? convertedParams : null,
           });
           throw err;
         }
@@ -104,7 +117,7 @@ async function initSqlite() {
     return {
       async query(sql, params = []) {
         const s = sql.toLowerCase();
-        if (s.includes('select') && s.includes('from users') && s.includes('where') && s.includes('username')) {
+        if (s.includes('select') && s.includes('from users') && s.includes('where username')) {
           const username = params[0];
           const found = data.users.find((u) => u.username.toLowerCase() === username.toLowerCase());
           const rows = found ? [toRow(found)] : [];
@@ -143,7 +156,7 @@ async function initSqlite() {
           if (s.includes('set password_hash')) u.password_hash = params[0];
           if (s.includes('wins = wins + 1')) u.wins = (u.wins || 0) + 1;
           if (s.includes('losses = losses + 1')) u.losses = (u.losses || 0) + 1;
-          if (params && params.length) {
+          if (s.includes('elo =') && params.length) {
             const delta = params[0];
             if (typeof delta === 'number') u.elo = Math.max(0, (u.elo || 1000) + delta);
           }
@@ -281,7 +294,7 @@ async function initSqlite() {
           else if (s.includes(`invite_type = 'online2v2'`)) wantedType = 'online2v2';
 
           rows = rows.filter((gi) => {
-            const statusOk = !wantsPending || gi.status === 'pending';
+            const statusOk = (!wantsPending || gi.status === 'pending') && (!wantsAccepted || gi.status === 'accepted');
             const typeOk = !wantedType || gi.invite_type === wantedType;
 
             if (s.includes('where gi.to_user_id = $1') && params[0]) {
@@ -390,6 +403,24 @@ export async function initializeDatabase() {
 }
 
 const exported = {
+  async batch(statements) {
+    if (pool.batch) return pool.batch(statements);
+    if (USE_SQLITE) {
+      for (const args of statements) await pool.query(...args);
+      return;
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const args of statements) await client.query(...args);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  },
   async query(...args) {
     if (!pool) throw new Error('Database not initialized');
     return pool.query(...args);

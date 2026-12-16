@@ -1,0 +1,325 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createMatch, step, newRound, snapshot } from '../server/combat/match.js'
+import { books, roster } from '../server/combat/moves.js'
+import { resolve } from '../server/combat/hits.js'
+import { queueInput } from '../server/combat/input.js'
+import { stages } from '../server/combat/arena.js'
+import { onlineConfig } from '../server/arena.js'
+import { readActions, DEFAULT_P1, DEFAULT_P1_CONTROLLER, commandText, migrate } from '../src/bindings.js'
+
+function setup(color='red',x=145) {
+  const g=createMatch({stage:'default',humans:[{team:1,slot:'p1',color},{team:2,slot:'p2',color:'blue'}],ai:[]})
+  g.phase='fight'
+  const [p,q]=g.fighters
+  p.x=100
+  q.x=x
+  return {p,q,g}
+}
+const run=(g,n)=>{ for(let i=0;i<n;i++) step(g) }
+const strike=(p,m)=>{ p.action={frame:m.startup-1,move:m,path:[m.command],victims:[],hold:0} }
+
+test('keyboard, both standard pad directions and custom bindings match the displayed commands',()=>{
+  for(const dir of ['dpad','left-stick']) {
+    const {g,p}=setup()
+    const read=k=>readActions({['xbox:'+k]:true},{},DEFAULT_P1_CONTROLLER)
+    for(const k of [dir+'-right',dir+'-left','x']) step(g,{p1:read(k)})
+    assert.equal(p.action.move.id,'fireball')
+    assert.deepEqual(read('lt'),{breaker:true})
+  }
+  const saved=migrate({punch:'h',kick:'n',special1:'m',special2:'u'},DEFAULT_P1)
+  assert.equal(commandText('FB1',saved,'keyboard',1),'D › A › H')
+  assert.equal(commandText('FB1',saved,'keyboard',-1),'A › D › H')
+  assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'□ , □ , △')
+  const {g,p}=setup()
+  for (const k of ['d','a','h']) step(g,{p1:readActions({[k]:true},saved)})
+  assert.equal(p.action.move.id,'fireball')
+  assert.deepEqual(readActions({enter:true},DEFAULT_P1),{breaker:true})
+  assert.deepEqual(readActions({z:true},{...saved,breaker:'z'}),{breaker:true})
+})
+
+test('reject stale motions and nonboolean remote fields, keep short taps',()=>{
+  const {p,g}=setup()
+  const queue=[]
+  queueInput(queue,{health:80,attack1:'true',breaker:4,moveRight:true})
+  queueInput(queue,{})
+  assert.deepEqual(queue,[{moveRight:true},{}])
+  step(g,{p1:queue})
+  run(g,26)
+  step(g,{p1:[{moveLeft:true},{},{attack1:true},{}]})
+  assert.equal(p.action.move.command,'1')
+  run(g,60)
+  assert.equal(p.action,null)
+})
+
+test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
+  for (const k of ['1','F2','B4','F4','D2']) for (const block of [false,true]) {
+    const {p,q,g}=setup()
+    const m=books.red.normals[k]
+    strike(p,m)
+    step(g,{p2:{block,duck:block && m.type==='Low'}})
+    assert.equal(p.action.contact,block?'block':'hit')
+    if (!block && (m.knockdown || m.launch)) continue
+    run(g,g.stop)
+    let a=0,b=0
+    for (let i=1;i<70;i++) {
+      step(g,{p2:{moveRight:true}})
+      if (!p.action && !a) a=i
+      if (q.walk && !b) b=i
+    }
+    assert.equal(b-a,block?m.block:m.hit,k)
+  }
+  const {g,p,q}=setup('red',400)
+  step(g,{p1:{duck:true,attack2:true}})
+  run(g,21)
+  assert.ok(p.action && !p.action.contact)
+  q.x=145
+  step(g,{p2:{attack1:true}})
+  run(g,6)
+  assert.ok(p.stun && !p.action)
+})
+
+test('late confirmation cancels jab into dash and an air follow-up scales',()=>{
+  const {g,p,q}=setup()
+  step(g,{p1:{attack1:true}})
+  run(g,6)
+  assert.equal(p.action.contact,'hit')
+  for (const k of ['moveLeft','moveRight','attack4']) step(g,{p1:{[k]:true}})
+  run(g,12)
+  assert.equal(p.action.move.id,'dash')
+  assert.equal(q.juggle,1)
+  assert.equal(q.combo.hits,2)
+  assert.equal(q.health,93.4)
+  while(p.action?.move.id==='dash' && p.action.frame<27) step(g)
+  step(g,{p1:{duck:true,attack2:true},p2:{block:true,jump:true,attack1:true}})
+  run(g,15)
+  assert.equal(q.juggle,2)
+  assert.equal(p.counter.hits,3)
+  assert.equal(q.health,83.8)
+  assert.ok(!q.action && !q.blocking)
+  run(g,110)
+  assert.ok(q.grounded && !q.down && !q.combo && !p.counter)
+})
+test('a string gap allows defense, true links do not',()=>{
+  for(const gap of [true,false]) {
+    const {g,p,q}=setup()
+    const inputs=gap?[{moveLeft:true,attack1:true},{},{attack2:true},{},{attack3:true}]:
+      [{attack1:true},{},{attack1:true},{},{attack2:true}]
+    for(let i=0;i<65;i++) step(g,{p1:inputs[i] || {},p2:{block:i>=10}})
+    if (gap) assert.equal(q.health,90.5)
+    else assert.equal(p.counter.hits,3)
+  }
+})
+
+test('hard combo limit, wake protection and grounded escape',()=>{
+  const {g,p,q}=setup()
+  q.health=500
+  for(let i=0;i<14;i++) resolve(g,[{p,q,m:books.red.normals[1]}])
+  assert.equal(p.counter.hits,10)
+  assert.ok(q.down)
+  const hp=q.health
+  run(g,g.stop+44)
+  resolve(g,[{p,q,m:books.red.normals.B4}])
+  assert.equal(q.health,hp)
+  step(g,{p2:{jump:true}})
+  assert.ok(!q.grounded)
+  run(g,90)
+  assert.ok(q.grounded)
+})
+
+test('held buttons cannot repeat jumps, breakers, attacks or stale fireballs',()=>{
+  const {g,p,q}=setup('red',270)
+  step(g,{p1:{jump:true},p2:{breaker:true}})
+  run(g,100)
+  assert.ok(p.grounded)
+  for(const k of ['moveRight','moveLeft','attack1']) step(g,{p1:{[k]:true}})
+  run(g,13)
+  assert.equal(g.shots.length,1)
+  run(g,200)
+  assert.equal(q.health,95)
+  assert.equal(g.shots.length,0)
+  resolve(g,[{p,q,m:books.red.normals.D2}])
+  step(g)
+  assert.equal(q.breakers,3)
+  step(g,{p2:{}})
+  step(g,{p2:{breaker:true}})
+  assert.equal(q.breakers,2)
+  run(g,40)
+  resolve(g,[{p,q,m:books.red.normals.D2}])
+  step(g)
+  assert.equal(q.breakers,2)
+})
+
+test('projectile lockouts, nonlethal chip, reflection, parry and temporary statuses',()=>{
+  const {p,q,g}=setup('blue',180)
+  strike(p,books.blue.specials[0])
+  run(g,12)
+  assert.ok(q.status.freeze)
+  step(g,{p2:{attack1:true,block:true,jump:true}})
+  assert.ok(!q.action && !q.blocking && q.grounded)
+  run(g,140)
+  assert.ok(!q.status.freeze && p.cooldowns.iceball)
+  for (const k of ['moveLeft','moveRight','attack1']) step(g,{p1:{[k]:true}})
+  assert.equal(p.action,null)
+  strike(p,books.red.specials[0])
+  strike(q,books.yellow.specials[1])
+  run(g,25)
+  assert.equal(p.health,95)
+  q.action=null
+  q.health=1
+  q.blocking=true
+  resolve(g,[{p,q,m:books.red.specials[0],projectile:true}])
+  assert.equal(q.health,1)
+  run(g,g.stop+10)
+  q.x=p.x+40
+  strike(q,books.pink.specials[1])
+  strike(p,books.red.normals[1])
+  run(g,g.stop+1)
+  assert.equal(p.juggle,1)
+})
+
+test('practice refresh, auto guard, timer win, simultaneous KO, online bot and team layouts',()=>{
+  const {p,q,g}=setup()
+  g.config.practiceDummy=true
+  g.training.guard='auto'
+  q.human=false
+  q.dummy=true
+  strike(p,books.red.normals.B4)
+  step(g)
+  assert.ok(q.blockstun)
+  q.health=0
+  run(g,60)
+  assert.equal(g.phase,'fight')
+  newRound(g,true)
+  assert.equal(g.fighters[1].health,100)
+  g.config.practiceDummy=false
+  g.time=1
+  g.fighters[1].health=50
+  step(g)
+  assert.equal(g.rounds[0],1)
+  run(g,360)
+  for(const f of g.fighters) f.health=0
+  step(g)
+  assert.deepEqual(g.rounds,[1,0])
+  for (const team of [false,true]) {
+    const players=[{team:1},{team:1,bot:!team},{team:2,bot:true},{team:2,bot:true}]
+    const cfg=onlineConfig({stage:'sky',mode:team?'2v2':'1v1',players,p1:players[0],p2:players[1],
+      p1Char:'blue',p2Char:'red',e1Char:'pink',e2Char:'gray'})
+    const match=createMatch(cfg)
+    run(match,380)
+    assert.equal(match.fighters.filter(f=>f.human).length,team?2:1)
+    assert.equal(match.fighters.length,team?4:2)
+    assert.ok(!JSON.stringify(snapshot(match)).includes('"buffer"'))
+  }
+})
+
+test('every platform catches a falling fighter and permits dropping to a lower level',()=>{
+  for(const stage in stages) {
+    const cfg={stage,humans:[{slot:'p1',team:1,color:'red'},{slot:'p2',team:2,color:'blue'}],ai:[]}
+    const g=createMatch(cfg)
+    g.phase='fight'
+    const [p,q]=g.fighters
+    for(const l of g.platforms) {
+      p.x=l.x+l.width/2
+      q.x=19
+      p.y=l.y-4
+      p.grounded=false
+      p.vy=8
+      step(g,{p1:{}})
+      assert.equal(p.y,l.y)
+      assert.ok(p.grounded)
+      if (p.y<g.ground) {
+        step(g,{p1:{duck:true,jump:true}})
+        assert.ok(p.y>l.y)
+      }
+    }
+  }
+})
+
+test('special effects, launchers, summons, transformations and hold/recast variants',()=>{
+  for(const color of roster) for(const m of books[color].specials) {
+    const {g,p,q}=setup(color,160)
+    if (m.id==='heal') p.health=70
+    if (m.id==='fireanti') {q.y-=90;q.grounded=false}
+    if (m.id==='transparentrise') q.x=140
+    if (m.id==='downshot') {p.y-=100;p.grounded=false;q.x=135}
+    strike(p,m)
+    if (m.id==='chargeball') step(g,{p1:{attack1:true}})
+    if (m.id==='chargeball') {run(g,60);step(g,{p1:{}})}
+    run(g,95)
+    switch(m.id) {
+      case 'heal': assert.ok(p.health>70); break
+      case 'armor': case 'boost': case 'haste': assert.ok(p.status[m.id]);break
+      case 'parry': case 'reflect': break // tested against incoming attacks above
+      case 'summon': assert.ok(g.fighters.find(f=>f.owner===p.id));break
+      case 'browncolorball': assert.equal(p.color,'blue');break
+      case 'chargeball': assert.ok(q.health<92);break
+      case 'orangeharpoon':
+        assert.equal(p.tether,q.id)
+        q.x=300
+        strike(p,m);run(g,30)
+        assert.ok(q.x<160)
+        break
+      case 'pinkteleport':
+        assert.ok(p.marker)
+        p.x=480
+        run(g,100)
+        strike(p,m);step(g)
+        assert.equal(p.x,100)
+        assert.ok(q.juggle)
+        break
+      default: assert.ok(q.health<100,m.id)
+    }
+  }
+})
+test('corner pressure gives the defender a gap and pushes the attacker back',()=>{
+  const {g,p,q}=setup('red',881)
+  p.x=839
+  const start=p.x
+  let blocks=0,gaps=0
+  for (let i=0;i<360;i++) {
+    const before=q.blockstun
+    step(g,{p1:i%2?{}:{moveLeft:true,attack1:true},p2:{block:true}})
+    if (q.blockstun>before) blocks++
+    if (blocks && !q.blockstun) gaps++
+  }
+  assert.ok(blocks>0 && gaps>0)
+  assert.ok(p.x<start)
+  assert.equal(q.health,100)
+})
+
+test('sixth airborne contact forces a landing and a single wake-up',()=>{
+  const {g,p,q}=setup()
+  for (let i=0;i<6;i++) {
+    resolve(g,[{p,q,m:books.red.normals.D2}])
+    run(g,g.stop+2)
+  }
+  assert.ok(q.protect && q.vy>0)
+  run(g,12)
+  assert.ok(q.down)
+  run(g,65)
+  assert.ok(!q.stun && !q.down && !q.juggle && !q.combo)
+})
+
+test('cross-up reverses F and B, and blockstun rejects immediate retaliation',()=>{
+  const {g,p,q}=setup()
+  p.x=200
+  step(g,{p1:{moveLeft:true,attack2:true},p2:{block:true}})
+  assert.equal(p.action.move.command,'F2')
+  run(g,12)
+  assert.ok(q.blockstun)
+  step(g,{p2:{attack1:true}})
+  run(g,5)
+  assert.ok(!q.action && q.blockstun)
+})
+
+test('the airborne halo connects above Red and misses a grounded target',()=>{
+  for (const air of [true,false]) {
+    const {g,p,q}=setup()
+    if (air) { q.grounded=false; q.y-=92 }
+    strike(p,books.red.specials[2])
+    step(g)
+    assert.equal(q.juggle,Number(air))
+    assert.equal(q.health,air?96:100)
+  }
+})

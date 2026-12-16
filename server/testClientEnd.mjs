@@ -2,7 +2,7 @@ import { io } from 'socket.io-client';
 
 async function run(username, password) {
   // login to get token and id
-  const res = await fetch('http://localhost:3001/api/auth/login', {
+  const res = await fetch((process.env.TEST_URL || 'http://localhost:3001') + '/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
@@ -12,7 +12,7 @@ async function run(username, password) {
   const me = body.user;
   console.log('logged in', me.username, 'id', me.id);
 
-  const socket = io('http://localhost:3001', { auth: { token } });
+  const socket = io(process.env.TEST_URL || 'http://localhost:3001', { auth: { token } });
 
   socket.on('connect', () => {
     console.log(me.username, 'connected', socket.id);
@@ -25,6 +25,7 @@ async function run(username, password) {
     console.log(me.username, 'char:selectStart', d);
     setTimeout(() => {
       socket.emit('char:selected', { matchId: d.matchId, character: 'red' });
+      socket.emit('map:selected', { matchId: d.matchId, stage: 'default' });
       console.log(me.username, 'selected red');
     }, 800);
   });

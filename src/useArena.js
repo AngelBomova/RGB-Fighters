@@ -1,0 +1,69 @@
+import { useEffect } from 'react'
+import { createMatch, newRound } from '../server/combat/match.js'
+import { gameDriver } from './gameLogic.js'
+import { render } from './render.js'
+import classic from './assets/Background1.png'
+import recursion from './assets/Background2.png'
+import sky from './assets/Background3.png'
+import hourglass from './assets/Background4.png'
+import bottom from './assets/Background5.png'
+
+const backgrounds={default:classic,recursion,sky,hourglass,bottom}
+
+export function useArena(enabled,config,restart,refs,events) {
+  useEffect(()=>{
+    if (!enabled) return
+    const {canvasRef,keysPressed,pausedRef,deviceRef,trainingRef,onlineMatchRef,remoteRef,
+      p1BindsRef,p2BindsRef,practiceRefreshRef,fightersRef,
+      inputRef,listeningForRef}=refs
+    const {playSfx,openSettings,display}=events
+    const canvas=canvasRef.current
+    const game=createMatch(config)
+    const match=onlineMatchRef.current
+    const image=new Image()
+    image.src=backgrounds[config.stage]
+    let previous='',request,last
+    const {capture,advance}=gameDriver(game,match,refs,playSfx)
+    inputRef.current=capture
+    function keyboard(e) {
+      if (listeningForRef.current || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName) || e.target?.isContentEditable) return
+      const down=e.type==='keydown'
+      if (e.key==='Escape' && down && !e.repeat) { openSettings(); return }
+      if (pausedRef.current || e.repeat) return
+      const k=e.key.toLowerCase()
+      if (!Object.values(p1BindsRef.current).includes(k) && !Object.values(p2BindsRef.current).includes(k)) return
+      e.preventDefault()
+      if (down) deviceRef.current='keyboard'
+      keysPressed.current[k]=down
+      capture()
+    }
+    practiceRefreshRef.current=()=>newRound(game,true)
+    const loop=now=>{
+      const dt=last===undefined?0:now-last
+      last=now
+      capture()
+      if (!match && !pausedRef.current) advance(dt)
+      const state=match?remoteRef.current:game
+      if (state) {
+        fightersRef.current=state.fighters
+        if (state.phase!==previous) {
+          previous=state.phase
+          display(state)
+        }
+        render(canvas,state,game.platforms,image,config.practiceDummy?trainingRef.current:null)
+      }
+      request=requestAnimationFrame(loop)
+    }
+    window.addEventListener('keydown',keyboard)
+    window.addEventListener('keyup',keyboard)
+    request=requestAnimationFrame(loop)
+    return ()=>{
+      cancelAnimationFrame(request)
+      window.removeEventListener('keydown',keyboard)
+      window.removeEventListener('keyup',keyboard)
+      practiceRefreshRef.current=inputRef.current=null
+    }
+    // The match owns its clock. Settings and current bindings are read via refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[enabled,config,restart])
+}

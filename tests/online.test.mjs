@@ -1,0 +1,102 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import { io } from 'socket.io-client'
+import { setTimeout as delay } from 'node:timers/promises'
+
+test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {timeout:160000}, async t=>{
+  const port=32000+Math.floor(Math.random()*10000)
+  const base='http://127.0.0.1:'+port
+  const server=spawn(process.execPath,['server/index.js'],{windowsHide:true,env:{...process.env,PORT:port,
+    NODE_ENV:'test',USE_SQLITE:'1',SQLITE_DB_FILE:':memory:',JWT_SECRET:randomUUID()}})
+  const sockets=[]
+  t.after(()=>{for (const s of sockets) s.disconnect();server.kill()})
+  let log=''
+  server.stdout.on('data',d=>log+=d)
+  server.stderr.on('data',d=>log+=d)
+  for(let i=0;i<100 && !log.includes('running on port') && server.exitCode===null;i++) await delay(100)
+  assert.match(log,/running on port/)
+  assert.doesNotMatch(log,/Falling back to in-memory DB/)
+  const post=async (path,data)=>fetch(base+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const accounts=[]
+  for(const username of ['Quartz','Cobalt']) {
+    const data=await (await post('auth/register',{username,password:randomUUID()})).json()
+    assert.ok(data.token,JSON.stringify(data))
+    accounts.push(data)
+    const s=io(base,{auth:{token:data.token},transports:['websocket']})
+    sockets.push(s)
+    await once(s,'connect')
+    s.on('char:selectStart',({matchId})=>{
+      s.emit('char:selected',{matchId,character:'rainbow'})
+      s.emit('char:selected',{matchId,character:'red'})
+      s.emit('map:selected',{matchId,stage:'default'})
+    })
+  }
+  for (const latency of [0,85]) {
+    const [a,b]=sockets
+    const results=sockets.map(s=>once(s,'match:result'))
+    const starts=sockets.map(s=>once(s,'match:start'))
+    const streams=[new Map(),new Map()]
+    let resultCount=0,cinematic=false,used=false
+    for(const [i,s] of sockets.entries()) {
+      s.on('match:result',()=>resultCount++)
+      s.on('state:sync',({matchId,state})=>{
+        streams[i].set(state.tick,JSON.stringify(state))
+        if (i!==0) return
+        const [p,q]=state.fighters
+        const send=(client,inputs)=>setTimeout(()=>client.emit('input:send',{matchId,inputs}),latency)
+        if (state.phase==='checkmate') {
+          if (!cinematic) {
+            cinematic=true
+            b.emit('match:end',{matchId,p2Rounds:2})
+          }
+        } else if (state.phase!=='fight') return
+        if (q.juggle && !used) { send(b,{breaker:true});used=true }
+        if (state.tick%3===0) {
+          const far=Math.abs(p.x-q.x)>48
+          send(a,far?{moveRight:q.x>p.x,moveLeft:q.x<p.x}:state.tick%2?{duck:true,attack2:true}:{})
+        }
+      })
+    }
+    a.emit('queue:join',{})
+    await delay(40)
+    b.emit('queue:join',{})
+    const [[{matchId,p1Char,p2Char}]]=await Promise.all(starts)
+    assert.equal(p1Char,'red')
+    assert.equal(p2Char,'red')
+    const fake={matchId,token:accounts[1].token,p2Rounds:2,state:{health:1000,gameOver:true,matchWinnerText:'Team 2'}}
+    b.emit('state:sync',fake)
+    b.emit('match:end',fake)
+    b.emit('input:send',{matchId,inputs:{health:999,breakers:50,attack1:'true'}})
+    for (const path of ['match/end','match/state/'+matchId]) assert.equal((await post(path,fake)).status,404)
+    const [[r1],[r2]]=await Promise.all(results)
+    assert.ok(cinematic)
+    assert.equal(r1.winner,true)
+    assert.equal(r2.winner,false)
+    assert.equal(r1.newElo,latency?1040:1020)
+    assert.equal(r2.newElo,latency?960:980)
+    assert.equal(r1.wins,latency?2:1)
+    assert.equal(resultCount,2)
+    assert.ok([...streams[0].values()].some(v=>JSON.parse(v).fighters[1].breakers===2))
+    let compared=0
+    for(const [tick,data] of streams[0]) if (streams[1].has(tick)) {
+      assert.equal(streams[1].get(tick),data)
+      compared++
+    }
+    assert.ok(compared>200)
+    t.diagnostic(latency+' ms input delay, '+compared+' identical common snapshots')
+    for(const s of sockets) { s.off('state:sync'); s.off('match:result') }
+  }
+  const start=once(sockets[0],'match:start')
+  const result=once(sockets[0],'match:result')
+  sockets[0].emit('queue:join',{})
+  await delay(40)
+  sockets[1].emit('queue:join',{})
+  await start
+  sockets[1].disconnect()
+  const [r]=await result
+  assert.equal(r.wins,3)
+  assert.equal(r.newElo,1060)
+})
