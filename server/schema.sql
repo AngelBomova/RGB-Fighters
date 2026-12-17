@@ -9,6 +9,10 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS applied_migrations (
+  name TEXT PRIMARY KEY
+);
+
 CREATE TABLE IF NOT EXISTS matches (
   id SERIAL PRIMARY KEY,
   player1_id INTEGER REFERENCES users(id),

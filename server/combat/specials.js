@@ -1,7 +1,7 @@
 import { isBoss } from './access.js'
 import { nearest, clampX } from './arena.js'
 import { touches } from './pose.js'
-import { active, roster, chargeDamage, chargeRadius } from './moves.js'
+import { active, invincible, roster, chargeDamage, chargeRadius } from './moves.js'
 
 const sounds = {
   iceball:'iceball', snowflake:'iceball', sloworb:'sloworb', poisonorb:'poisonball', greenarc:'poisonball',
@@ -16,6 +16,11 @@ function shoot(g,p,m,opts={}) {
   g.shots.push({type:m.id,move:m,owner:p.id,team:p.team,x:p.x+p.facing*18,
     y:p.y-(m.type==='Low'?12:m.type==='High'?53:37),vx:p.facing*(m.speed || 10),vy:0,
     radius:m.radius || 9,color:p.hex,life:420,...opts})
+}
+
+export function peakShape(b) {
+  const x=b.x+b.width/2
+  return [[x,b.y+b.radius],[x,b.y+b.height-b.radius]]
 }
 
 export function cast(g,p,spawn) {
@@ -88,7 +93,7 @@ export function cast(g,p,spawn) {
       break
     case 'whitedrop': shoot(g,p,m,{x:target.x,y:-36,vx:0,vy:13,radius:12}); break
     case 'yellowwave': shoot(g,p,m,{x:target.x,y:g.ground+22,vx:0,vy:-3.25,radius:29,width:60,height:60}); break
-    case 'graypeak': shoot(g,p,m,{x:clampX(p.x+p.facing*m.range)-20,y:p.y-70,vx:0,width:40,height:70,life:120}); break
+    case 'graypeak': shoot(g,p,m,{x:clampX(p.x+p.facing*m.range)-30,y:p.y-100,vx:0,width:60,height:100,radius:30,life:120}); break
     case 'greenarc': shoot(g,p,m,{x:p.x,y:p.y-37,vx:(target.x-p.x)/42,vy:(target.y-p.y)/42-10.32,gravity:.48}); break
     case 'rainbowgrenade': shoot(g,p,m,{vx:p.facing*6.6,vy:-11.5,gravity:.62,radius:20,bounces:0}); break
     case 'fireball': case 'sloworb': case 'iceball': case 'snowflake': case 'whiteball':
@@ -164,9 +169,9 @@ export function projectiles(g,poses,contacts) {
     if (!p || b.life--<=0) continue
     if (b.type==='greenresidue') {
       for (const q of g.fighters) {
-        if (q.dizzy || q.team===p.team || !q.grounded || Math.abs(q.x-b.x)>60 || Math.abs(q.y-b.y)>16) continue
+        if (q.dizzy || q.team===p.team || invincible(q) || !q.grounded || Math.abs(q.x-b.x)>60 || Math.abs(q.y-b.y)>16) continue
         q.status.goo=14
-        if (b.life%60===0 && !q.protect && !q.down && !q.status.armor) q.health-=2
+        if (b.life%60===0 && !q.protect && !q.down) q.health-=2
       }
       continue
     }
@@ -193,15 +198,15 @@ export function projectiles(g,poses,contacts) {
       }
     }
     if (!peak) {
-      const wall=peaks.find(w=>w.life && b.x>=w.x && b.x<=w.x+40 && b.y>=w.y && b.y<=w.y+70)
+      const wall=peaks.find(w=>w.life && b.x>=w.x && b.x<=w.x+w.width && b.y>=w.y && b.y<=w.y+w.height)
       if (wall) { wall.life=b.life=0; continue }
     }
     for (const q of g.fighters) {
       if (q.health<=0 || q.team===p.team || q.burrow || q.phase) continue
       const body=poses.get(q)
-      if (peak && body.strike && touches(body.strike,[[[b.x+20,b.y+35],27]])) { b.life=0; break }
-      const point=peak?[b.x+20,b.y+35]:[b.x,b.y-(b.height || 0)/2]
-      if (!touches([point],body.hurt,peak?19:b.radius)) continue
+      const shape=peak ? peakShape(b) : [[b.x,b.y-(b.height || 0)/2]]
+      if (peak && body.strike && touches(body.strike,shape.map(point=>[point,b.radius]))) { b.life=0; break }
+      if (!touches(shape,body.hurt,b.radius)) continue
       if (active(q.action) && q.action.move.id==='reflect' && !grenade && !peak) {
         b.owner=q.id
         b.team=q.team

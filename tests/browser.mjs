@@ -177,6 +177,15 @@ try {
     assert.ok(await run('document.querySelector("canvas")?.width>500'),route.join('/'))
     await click('Move List')
     assert.equal(await run('document.querySelectorAll("tbody tr").length'),22)
+    if (route[0]==='1v1 Offline') {
+      await click('Pin to screen')
+      await click('Gray')
+      await click('Pin to screen')
+      const pins=await run("Array.from(document.querySelectorAll('aside'),el=>[el.innerText.toLowerCase(),el.style.left,el.style.right])")
+      assert.equal(pins.length,2)
+      assert.ok(pins[0][0].includes('white') && pins[0][1] && !pins[0][2])
+      assert.ok(pins[1][0].includes('gray') && pins[1][2] && !pins[1][1])
+    }
     await click('Close')
     await click('Settings')
     assert.equal(await run('document.querySelectorAll("tbody tr").length'),0)

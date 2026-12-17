@@ -55,7 +55,7 @@ export function label(key,device) {
 
 export function commandText(command,binds,device) {
   if (command==='breaker') return label(binds.breaker,device)
-  const directions={D:'Down',J:'Jump',F:'Forward',B:'Back'}
+  const directions={D:'Down',U:'Up',J:'Jump',F:'Forward',B:'Back'}
   const parts=command.split(' ')
   return parts.map(part=>[...part].map(c=>{
     if (directions[c]) return directions[c]

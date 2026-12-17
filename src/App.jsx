@@ -3010,23 +3010,23 @@ const toggleFullscreen = async () => {
         <canvas ref={canvasRef} className="absolute inset-0" />
 
         {!fatalScene && <GlobalSettingsButton />}
-        {!fatalScene && !gameOver && pins.length>0 && <aside aria-label="Pinned moves"
+        {!fatalScene && !gameOver && [1,2].map(team=>pins.some(pin=>pin.team===team) && <aside key={team} aria-label={`Team ${team} pinned moves`}
           className="absolute pointer-events-none text-white space-y-1" style={{
             // The arena is 900 x 500, centered and scaled to fit the viewport.
-            left:"calc(50% - min(21.45vw, 38.61vh))",
+            [team===1?"left":"right"]:"calc(50% - min(21.45vw, 38.61vh))",
             top:training.frames && mode==="practice" ? "calc(50% - min(19vw, 34.2vh))" : "calc(50% - min(26.22vw, 47.2vh))",
             width:mode==="practice" ? "min(32vw, 57.6vh)" : "min(16.5vw, 29.7vh)",
             fontSize:"clamp(14px, min(1.32vw, 2.38vh), 26px)",lineHeight:1.16
           }}>
-          {pins.map(({id,index,color,name,command})=>{
+          {pins.filter(pin=>pin.team===team).map(({id,index,color,name,command})=>{
             const pad=index===0 && pinDevice!=="keyboard";
             const binds=index===1?p2Binds:pad?p1ControllerBinds:p1Binds;
-            return <div key={id} className="bg-slate-950/90 rounded-md px-2 py-1 w-fit max-w-full">
+            return <div key={id} style={{marginLeft:team===2?"auto":0}} className="bg-slate-950/90 rounded-md px-2 py-1 w-fit max-w-full">
               <b className="capitalize">{color} &middot; {name}</b>
               <div className="text-sky-200 font-medium">{commandText(command,binds,pad?pinDevice:"keyboard")}</div>
             </div>
           })}
-        </aside>}
+        </aside>)}
         {MovesModal()}
         <SettingsModal />
 

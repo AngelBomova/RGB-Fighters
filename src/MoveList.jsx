@@ -78,7 +78,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
     const pinned=pins.some(pin=>pin.id===id)
     const toggle=()=>setPins(current=>current.some(pin=>pin.id===id)
       ? current.filter(pin=>pin.id!==id)
-      : current.length>=5?current:[...current,{id,index,color:p.color,name:item.name,command:item.command}])
+      : current.length>=5?current:[...current,{id,index,team:p.team,color:p.color,name:item.name,command:item.command}])
     return <button aria-pressed={pinned} aria-disabled={!pinned && pins.length>=5} onClick={toggle}
       className={'rounded px-2 py-1 font-semibold '+(pinned?'bg-blue-700 text-white':pins.length>=5?'text-gray-400':'bg-blue-100 text-blue-900')}>
       {pinned?'Unpin':'Pin to screen'}

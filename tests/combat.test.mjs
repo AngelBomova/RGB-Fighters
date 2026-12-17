@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createMatch, step, fixedClock, snapshot, practiceFatal, newRound } from '../server/combat/match.js'
 import { books, roster, active } from '../server/combat/moves.js'
 import { stages } from '../server/combat/arena.js'
-import { arenaZoom } from '../src/render.js'
+import { arenaZoom, render } from '../src/render.js'
 import { forcedColor, selectionColors } from '../server/combat/access.js'
 import { chargeDamage } from '../server/combat/moves.js'
 import { guards, resolve } from '../server/combat/hits.js'
@@ -19,6 +19,7 @@ function duel(color='red',distance=43,stage='default') {
 const advance=(g,n)=>{for(let i=0;i<n;i++) step(g)}
 function key(symbol,facing=1) {
   const input={}
+  if (symbol.includes('U')) input.jump=true
   if (symbol.includes('D')) input.duck=true
   if (symbol.includes('B') || symbol.includes('F'))
     input[symbol.includes('F')===(facing===1)?'moveRight':'moveLeft']=true
@@ -303,12 +304,13 @@ test('six-frame D2 beats every other attack, new jab range and held directional 
   assert.equal(p.counter.hits,2)
 })
 
-test('unique commands and true air catches after every popup string, B3 and D1',()=>{
+test('Pink shares only 123 and B124 with other fighters and each launcher allows an air catch',()=>{
   const seen=new Set()
   for (const color of roster) {
     const b=books[color]
     for (const r of b.strings) {
-      assert.ok(!seen.has(r.command),color+' '+r.command)
+      const shared=(color==='pink' && r.command==='1 2 3') || (color==='transparent' && r.command==='B1 2 4')
+      assert.equal(seen.has(r.command),shared,color+' '+r.command)
       seen.add(r.command)
     }
     const pops=b.strings.filter(r=>r.hits.some(m=>m.launch))
@@ -631,4 +633,52 @@ test('charge walking is slower, and every character has a BF2 projectile',()=>{
   enter(g,books.black.specials.find(m=>m.id==='chargeball'))
   step(g,{p1:{moveRight:true,attack1:true}})
   assert.equal(p.walk,2)
+})
+
+test('Ground pound renders from online state and protects Transparent through recovery',t=>{
+  const {g,p,q}=duel('transparent',400)
+  const pound=books.transparent.specials.find(m=>m.id==='transparentpound')
+  enter(g,pound)
+  advance(g,pound.startup-1)
+  assert.equal(q.health,91)
+  assert.ok(q.status.freeze)
+  const ctx=new Proxy({},{get:()=>()=>{}})
+  for (const [name,value] of Object.entries({window:{devicePixelRatio:1},innerWidth:900,innerHeight:500})) {
+    globalThis[name]=value
+    t.after(()=>{delete globalThis[name]})
+  }
+  render({getContext:()=>ctx,style:{}},snapshot(g),g.platforms,{})
+  advance(g,pound.total)
+  assert.equal(p.action,null)
+  assert.equal(q.health,91)
+})
+
+test('Pound and hammer resist hits, projectiles and throws until recovery ends',()=>{
+  for (const [color,id] of [['gray','grayhammer'],['transparent','transparentpound']]) {
+    const {p,q,g}=duel(color,400)
+    const move=books[color].specials.find(m=>m.id===id)
+    enter(g,move)
+    const hit={p:q,q:p,m:books.blue.normals['1']}
+    q.action={move:books.blue.grab}
+    for (const frame of [1,move.startup,move.total]) {
+      p.action.frame=frame
+      resolve(g,[hit,{...hit,projectile:true,m:books.blue.specials[0]},{...hit,m:books.blue.grab}])
+      assert.equal(p.health,100)
+      assert.equal(p.action.move,move)
+    }
+    q.action=null
+    step(g)
+    resolve(g,[hit])
+    assert.equal(p.health,97)
+  }
+})
+
+test('Pink main strings connect and scale from full health',()=>{
+  for (const [i,damage] of [11,12,15,12].entries()) {
+    const {g,q}=duel('pink')
+    const route=books.pink.strings[i]
+    const inputs=route.hits.flatMap(m=>[key(m.command),{}])
+    for (let j=0;j<70;j++) step(g,{p1:inputs[j] || {}})
+    assert.equal(100-q.health,damage,route.command)
+  }
 })

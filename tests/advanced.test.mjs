@@ -352,3 +352,18 @@ test('Orange fires four pellets with five damage per hit and strong pushback',()
     assert.ok(q.x-140>140)
   }
 })
+
+test('Gale outpushes a full shotgun hit and Stone peak reaches the wider edge',()=>{
+  function distance(color) {
+    const {p,q,g}=setup(color,140)
+    strike(p,books[color].specials[0])
+    run(g,45)
+    assert.ok(q.health<100)
+    return q.x-140
+  }
+  assert.ok(distance('gray')>distance('orange'))
+  const {p,q,g}=setup('gray',203)
+  strike(p,books.gray.specials[2])
+  step(g)
+  assert.equal(q.health,94)
+})

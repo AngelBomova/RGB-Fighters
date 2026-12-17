@@ -133,8 +133,6 @@ function fighter(ctx,g,p,debug) {
       const end=[p.x+98*Math.cos(a),p.y-38+36*Math.sin(a)]
       line(ctx,[arms[1][2],end],ink,5)
       circle(ctx,...end,14,'#94a3b8')
-    } else if (id==='transparentpound') {
-      for (const l of g.platforms) line(ctx,[[l.x,l.y],[l.x+l.width,l.y]],'#fff',5)
     } else if (id==='heal') circle(ctx,p.x,p.y-36,30+g.clock%16,'#4ade80',3)
     else if (id==='pinkteleport' && p.action.explode) circle(ctx,p.x,p.y-36,m.range,'#f9a8d4',4)
   }
@@ -239,13 +237,20 @@ export function render(canvas,g,terrain,image,training) {
     ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.strokeRect(l.x,l.y,l.width,20)
     ctx.fillStyle='#cbd5e1';ctx.fillRect(l.x,l.y,l.width,4)
   }
+  if (g.fighters.some(p=>p.action?.move.id==='transparentpound' && active(p.action))) {
+    for (const l of terrain) line(ctx,[[l.x,l.y],[l.x+l.width,l.y]],'#fff',5)
+  }
   g.fighters.forEach(p=>fighter(ctx,g,p,training?.boxes))
   for (const b of g.shots) {
     if (b.delay) continue
     drawProjectile(ctx,b,g.clock)
     if (training?.boxes) {
       const peak=b.type==='graypeak'
-      circle(ctx,b.x+(peak?20:0),b.y+(peak?35:-(b.height || 0)/2),peak?19:b.radius,'#ff2649',1.5)
+      if (peak) {
+        ctx.beginPath()
+        ctx.roundRect(b.x,b.y,b.width,b.height,b.radius)
+        ctx.strokeStyle='#ff2649';ctx.lineWidth=1.5;ctx.stroke()
+      } else circle(ctx,b.x,b.y-(b.height || 0)/2,b.radius,'#ff2649',1.5)
     }
   }
   for(const e of g.effects) {

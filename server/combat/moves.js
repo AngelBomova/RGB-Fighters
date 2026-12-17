@@ -71,6 +71,12 @@ const normals = {
 // Follow-ups are separate moves. gap is extra recovery before the next link.
 // A strong hit confirm can replace a cancelable follow-up with a special.
 const links = {
+  snap: move('Snap kick','kick','Mid',6,9,3,14,6,-5,76,9,cancel),
+  flare: move('Rose flare','highKick','Mid',7,9,3,15,5,-4,80,10,cancel),
+  bloom: move('Late bloom','wheel','Mid',8,11,3,16,7,4,82,22,{gap:7}),
+  ripple: move('Ripple','kick','Mid',3,7,2,12,6,-5,76,2,cancel),
+  ascent: move('Petal ascent','wheel','Mid',6,9,3,14,6,-12,81,7,{launch:25}),
+  flash: move('Flash step','kick','Mid',7,9,3,15,6,-3,78,8,cancel),
   tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
   blast: move('Blast fist','cross','Mid',9,11,4,20,6,-11,77,128,roll),
   spin: move('Turning kick','wheel','High',5,10,3,14,6,-4,78,3),
@@ -105,7 +111,7 @@ const routes = {
   orange: ['2 2:body 3:drive','F2 4:reap','B2 1:hook','3 2:crush','1 4:sting 3:lift','F1 4:sting 2:shove'],
   gray: ['2 4:body 3:flip','F2 1:shove','B2 1:body 4:reap','3 3:heel','F1 1:body 2:crush','1 2:blast'],
   brown: ['1 2:body 1:hook','B1 4:sting 3:lift','F3 3:body 2:shove','4 2:reap','F2 3:body 3:heel','2 4:reap'],
-  pink: ['1 4:sting 2:body','2 1:hook 3:lift','F1 1:tap 3:cart','B1 2:shove','4 1:tap 4:reap','4 1:tap 2:smash','F2 4:sting 1:shove'],
+  pink: ['1 2:body 3:flash','B1 2:body 4:flare','F4 3:snap U3:bloom','F3 3:ripple 3:ripple 3:ascent','4 1:tap 4:reap','4 1:tap 2:smash','F2 4:sting 1:shove'],
   transparent: ['B2 1:body 2:crush','F1 4:sting 4:reap','1 3:body 2:rise','F3 1:body 4:sting','2 3:body 3:drive','B1 2:body 4:drive'],
   monochrome: ['F2 2:body 3:lift','3 1:body 4:reap','B2 4:sting 3:drive','1 1:tap 1:crush','2 1:shove','4 2:body 1:blast'],
   rainbow: ['1 3:body 3:cart','F3 4:sting 2:shove','B1 1:tap 3:flip','4 1:hook 3:arc','2 2:body 4:reap','2 2:body 2:smash','F1 3:body 4:thrust'],
@@ -160,8 +166,8 @@ const specials = {
     special('FB1','orangeharpoon','Harpoon / pull','Mid',2,14,1,18,180,{speed:14,radius:7,push:0,hitstun:6}),
   ],
   gray: [
-    special('BF2','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:86}),
-    special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{pose:'wheel',range:112,push:22}),
+    special('BF2','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:185,fullPush:true}),
+    special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{invincible:true,pose:'wheel',range:112,push:22}),
     special('DB4','graypeak','Stone peak','Low',6,19,1,19,120,{range:64,hitstun:60}),
   ],
   brown: [
@@ -176,7 +182,7 @@ const specials = {
   ],
   transparent: [
     special('DF1','transparentrise','Burrow','Unblockable',12,28,5,22,480,{pose:'upper',range:48,launch:25,hold:153}),
-    special('DD2','transparentpound','Ground pound','Unblockable',9,60,18,22,360,{pose:'hammer',freeze:180}),
+    special('DD2','transparentpound','Ground pound','Unblockable',9,60,18,22,360,{invincible:true,pose:'hammer',freeze:180}),
     special('BF2','transparentdebuff','Weaken','Mid',7,18,1,20,180,{speed:12}),
   ],
   monochrome: [
@@ -196,6 +202,11 @@ export const books = Object.fromEntries(roster.map(color => {
   const strength = color === 'rainbow' ? 2 : color === 'monochrome' ? 1.5 : 1
   const scale = (m,command) => ({...m, command, range:m.range+10, damage:Math.floor(m.damage*strength)})
   const base = Object.fromEntries(Object.entries(normals).map(([k,m]) => [k,scale(m,k)]))
+  if (color==='pink') {
+    base.F4=scale(move('Pulse kick','kick','Mid',4,9,3,14,5,-5,72,3,cancel),'F4')
+    base.B1=scale(move('Reverse palm','backhand','Mid',4,10,3,14,5,-3,65,3,cancel),'B1')
+    base.F3=scale(move('Ribbon kick','highKick','High',5,12,3,15,5,-6,73,2,cancel),'F3')
+  }
   const strings = routes[color].map(route => {
     const [first,...rest] = route.split(' ')
     const hits = [base[first], ...rest.map(part => {
@@ -209,6 +220,7 @@ export const books = Object.fromEntries(roster.map(color => {
     {command:'T',id:'throw',launch:14})
   return [color,{ grab, normals:base, strings, specials:specials[color], finishers:[{name:finishers[color],hold:fatalHold,range:fatalRange}] }]
 }))
+export const invincible = p => p.status.armor || p.action?.move.invincible
 export const active = action => !!action && action.frame >= action.move.startup &&
   action.frame < action.move.startup + action.move.active
 

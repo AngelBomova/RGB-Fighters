@@ -1,4 +1,4 @@
-import { active, airLimit, comboLimit, uppercutLimit } from './moves.js'
+import { active, invincible, airLimit, comboLimit, uppercutLimit } from './moves.js'
 import { clampX, land } from './arena.js'
 import { createBuffer } from './input.js'
 import { onSpecialHit } from './specials.js'
@@ -70,7 +70,7 @@ function vulnerable({q,m,reflected}) {
     if (!q.grounded || q.juggle || ducked) return false
   }
   if (q.thrown || (q.action?.move.id==='monochromegrab' && q.action.frame<q.action.move.startup)) return false
-  if (q.down || q.protect || q.phase || q.burrow || q.status.armor) return false
+  if (q.down || q.protect || q.phase || q.burrow || invincible(q)) return false
   if (active(q.action) && q.action.move.id==='rainbowball' && !reflected) return false
   return !(q.ducking && !q.blocking && m.type==='High')
 }
@@ -81,7 +81,7 @@ export function resolve(g,contacts) {
     const {q,p,m}=c
     if (m.id!=='throw' && !c.projectile && active(q.action) && q.action.move.id==='parry' &&
         (q.ducking? !['High','Overhead'].includes(m.type) : m.type!=='Low')) {
-      return {p:q,q:p,m:q.action.move,counter:true}
+      if (!invincible(p)) return {p:q,q:p,m:q.action.move,counter:true}
     }
     return {...c,blocked:guards(q,m.type)}
   })
@@ -141,7 +141,7 @@ export function resolve(g,contacts) {
     q.stun=Math.max(1,m.hitstun-2*Math.max(0,hits-3))
     q.combo={owner:p.id,hits,uppercuts:uppercuts+Number(uppercut),damage:(prior?.damage || 0)+(throwing?0:amount)}
     if (hits>=2) p.counter={...q.combo,combo:q.combo,ttl:68}
-    impulse(p,q,q.juggle && !m.pellets ? Math.min(3,m.push*.25) : m.push)
+    impulse(p,q,q.juggle && !m.pellets && !m.fullPush ? Math.min(3,m.push*.25) : m.push)
     if (throwing) {
       q.x=clampX(p.x+p.facing*m.range)
       q.y=p.y

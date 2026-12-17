@@ -1,4 +1,4 @@
-import { active, fatalHold, fatalDuration, fatalRange } from './moves.js'
+import { active, invincible, fatalHold, fatalDuration, fatalRange } from './moves.js'
 import { createBuffer, sample, nextAttack } from './input.js'
 import { clampX, nearest, physics, platforms, separate } from './arena.js'
 import { pose } from './pose.js'
@@ -64,7 +64,7 @@ function control(g,p) {
   p.flakes=p.flakes.map(n=>n-1).filter(n=>n>0)
   for (const timers of [p.status,p.cooldowns]) for (const key in timers)
     if (--timers[key]<=0) delete timers[key]
-  if (p.status.poison && p.status.poison%60===1 && !p.status.armor) {
+  if (p.status.poison && p.status.poison%60===1 && !invincible(p)) {
     p.health-=p.drain
     const owner=g.fighters.find(o=>o.id===p.poisoner && o.health>0)
     if (owner) owner.health=Math.min(owner.health+p.drain,owner.maxHealth)
@@ -344,7 +344,7 @@ export function step(g,inputs={}) {
     if (!a?.pullTarget) continue
     const q=playing.find(f=>f.id===a.pullTarget)
     delete a.pullTarget
-    if (!q || q.protect || q.down || q.burrow || q.phase || q.status.armor) continue
+    if (!q || q.protect || q.down || q.burrow || q.phase || invincible(q)) continue
     interrupt(q)
     q.pull=p.id
     q.stun=120

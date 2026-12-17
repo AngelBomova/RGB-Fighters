@@ -30,7 +30,10 @@ export function sample(p, keys, tick) {
     const digit = String(index+1)
     const special = last && tick-first.tick <= 24 && tick-last.tick <= 9 &&
       books[p.color].specials.find(m => m.command === first.dir+last.dir+digit)
-    const key = (p.grounded ? dir : 'J') + digit
+    const upKick = p.color==='pink' && p.grounded && keys.jump && digit==='3' &&
+      (p.action?.path[0]==='F4' || b.attacks[0]?.key==='F4')
+    if (upKick) b.jump=0
+    const key = (upKick ? 'U' : p.grounded ? dir : 'J') + digit
     if (special) b.attacks = []
     if (b.attacks.length < 4) b.attacks.push({key, special, tick})
     b.directions = []

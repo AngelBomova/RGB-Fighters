@@ -43,6 +43,7 @@ function read(g,p,q) {
 
 function keys(p,symbol) {
   const result={}
+  if (symbol.includes('U')) result.jump=true
   if (symbol.includes('D')) result.duck=true
   if (symbol.includes('F') || symbol.includes('B'))
     result[symbol.includes('F')===(p.facing>0)?'moveRight':'moveLeft']=true
