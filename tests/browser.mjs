@@ -91,6 +91,7 @@ try {
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),22)
   await click('Strings')
   assert.ok(await run('document.body.innerText.includes("Cartwheel")'))
+  assert.ok(await run("document.body.innerText.includes('50/50')"))
   await capture('moves')
   await click('Special Moves')
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),3)

@@ -1,6 +1,6 @@
 # RGB Fighters combat implementation report
 
-The shared 60 Hz match runs locally for offline modes and in Node for online matches. The roster has 14 fighters, 20 normals per fighter, 42 directional specials and 87 distinct strings. The command tables below describe this revision. The in-game list always reads the live move definitions.
+The shared 60 Hz match runs locally for offline modes and in Node for online matches. The roster has 14 fighters, 20 normals per fighter, 42 directional specials and 92 distinct strings. The command tables below describe this revision. The in-game list always reads the live move definitions.
 
 ## Controls
 
@@ -25,28 +25,30 @@ F means toward the opponent, B means away, D means down and J means airborne. A 
 
 | Fighter | Special moves | Strings |
 |---|---|---|
-| Red | Fireball `BF2` · Blazing dash `BF4` · Flame halo `DB1` | `1,1,2` · `F3,3` · `F2,F1` · `2,1,4` · `B1,2,3` · `B2,4` · `3,1,2` · `3,3,3` · `1,2,3,4` |
+| Red | Fireball `BF2` · Blazing dash `BF4` · Flame halo `DB1` | `1,1,2` · `F3,3` · `F2,F1` · `2,1,4` · `2,1,1` · `B1,2,3` · `B2,4` · `3,1,2` · `3,3,3` · `1,2,3,4` |
 | Blue | Ice ball `BF2` · Glacial orb `DF2` · Snowflake `DB1` | `1,2,3` · `F1,1,4` · `B2,2` · `4,3` · `F3,1` · `2,2` |
 | Green | Poison drain `BF2` · Regenerate `DD2` · Toxic arc `DB1` | `2,4,1` · `F1,3` · `B1,4` · `4,2,3` · `F2,2` · `1,4,1` |
-| Black | Void seal `BF2` · Charged void `DB1` · Time bend `DD4` | `1,2,4` · `B2,3` · `F2,1,2` · `3,4` · `B1,1` · `2,3,4` |
-| White | Low light `BF4` · Light drop `DB1` · Triple ray `BF2` | `1,1,3` · `F1,2` · `B1,3` · `2,4,4` · `F3,2` · `4,1` |
+| Black | Void seal `BF2` · Charged void `DB1` · Time bend `DD4` | `1,2,4` · `1,2,2` · `B2,3` · `F2,1,2` · `3,4` · `B1,1` · `2,3,4` |
+| White | Low light `BF4` · Light drop `DB1` · Triple ray `BF2` | `1,1,3` · `F1,2` · `B1,3` · `2,4,4` · `2,4,2` · `F3,2` · `4,1` |
 | Purple | Amplify `BF2` · Overdrive `DD3` · Psychic roll `BF4` | `1,3` · `2,1,2` · `4,4` · `F1,4` · `B1,3,4` · `F2,3` |
 | Yellow | Lightning tether `BF2` · Reflect `DB2` · Rising current `DF4` | `1,1,4` · `F1,2,3` · `B1,1,2` · `F3,4` · `2,3` · `3,1` |
 | Orange | Scatter shot `BF2` · Blast jump `DD2` · Harpoon / pull `FB1` | `2,2,3` · `F2,4` · `B2,1` · `3,2` · `1,4,3` · `F1,4,2` |
 | Gray | Gale `BF2` · Orbit hammer `DF2` · Stone peak `DB4` | `2,4,3` · `F2,1` · `B2,1,4` · `3,3` · `F1,1,2` · `1,2` |
 | Brown | Earth shift `BF3` · Stone skin `DD2` · Mimic `BF2` | `1,2,1` · `B1,4,3` · `F3,3,2` · `4,2` · `F2,3,3` · `2,4` |
-| Pink | Eight points `BF2` · Counter `DB2` · Mark / return `DD4` | `1,4,2` · `2,1,3` · `F1,1,3` · `B1,2` · `4,1,4` · `F2,4,1` |
+| Pink | Eight points `BF2` · Counter `DB2` · Mark / return `DD4` | `1,4,2` · `2,1,3` · `F1,1,3` · `B1,2` · `4,1,4` · `4,1,2` · `F2,4,1` |
 | Transparent | Burrow `DF1` · Ground pound `DD2` · Weaken `BF2` | `B2,1,2` · `F1,4,4` · `1,3,2` · `F3,1,4` · `2,3,3` · `B1,2,4` |
 | Monochrome | Tracking missile `BF2` · Null wave `DB4` · Long throw `DF2` | `F2,2,3` · `3,1,4` · `B2,4,3` · `1,1,1` · `2,1` · `4,2,1` |
-| Rainbow | Prism turret `BF2` · Call ally `DD2` · Prism grenade `DB1` | `1,3,3` · `F3,4,2` · `B1,1,3` · `4,1,3` · `2,2,4` · `F1,3,4` |
+| Rainbow | Prism turret `BF2` · Call ally `DD2` · Prism grenade `DB1` | `1,3,3` · `F3,4,2` · `B1,1,3` · `4,1,3` · `2,2,4` · `2,2,2` · `F1,3,4` |
 
 Hold the last attack button of Black's DB1 to build damage indefinitely. Walk at 40% speed or jump while charging and release to fire the number shown. Hold Yellow's BF2 to delay the yellow shot, or hold DB2 to keep Reflect active. Green's DD2 restores one HP after two seconds and one every 20 frames thereafter until released or full. Hold Transparent's DF1 to extend the burrow. Orange fires four pellets per shot for 5 damage each before status modifiers. Scatter shot starts in 14 frames and Blast jump in 11. After Orange connects with FB1, repeat FB1 to pull and stun for 120 frames. The pull bypasses the cooldown and leaves the original shot timer running. Pink places a marker and repeats DD4 after it arms to return and burst. Brown takes a copied form with five points of temporary protection. Rainbow can summon one independent 15-HP ally. Summons do not count toward a team's survival. Monochrome and Rainbow retain 120 and 150 HP and enhanced normal damage. The mirrored palette, gradients and translucency remain distinct.
 
 ### Balance choices
 
-D2 is the quickest strike at 6 frames, +10 on hit and -5 on block. Normal attacks and string follow-ups gained 10 units of reach. Forward throws beat standing block and miss crouching opponents. They deal 9 damage on landing, or 13 for Monochrome and 17 for Rainbow. On a confirmed hit or block, ordinary links and special cancels can start on the next simulation tick. Deliberate gaps still apply. Red's unblockable dash travels for up to 25 frames. Purple's low roll and Brown's phase can reach the opposite wall. Traveling attacks enter recovery on contact or at the wall. Gray can move during Orbit hammer. Monochrome charges a 190-unit throw and deals damage on landing.
+D2 is the quickest strike at 6 frames, +10 on hit and -5 on block. Normal attacks and string follow-ups gained 10 units of reach. Forward throws catch grounded stun, freeze, standing block and crouch block. Duck without blocking to evade a throw. They deal 9 damage on landing, or 13 for Monochrome and 17 for Rainbow. On a confirmed hit or block, ordinary links and special cancels can start on the next simulation tick. Deliberate gaps still apply. Red's unblockable dash travels for up to 25 frames. Purple's low roll and Brown's phase can reach the opposite wall. Traveling attacks enter recovery on contact or at the wall. Gray can move during Orbit hammer. Monochrome charges a 190-unit throw and deals damage on landing.
 
-Each fighter except Red has two popup strings. Red retains grounded strings and can launch from a dash, wheel kick or uppercut. To practice a juggle on flat ground, try Blue's 1,2,3 and tap 1 as the opponent comes down. An early follow-up can be buffered during flight. Opponents pass through platforms above the launch level while juggled. The camera zooms out to keep both the highest fighter and the ground visible while the HUD stays at a fixed size.
+Red, Black, White, Pink and Rainbow have a 50/50 choice on the third hit. Hammer drop hits overhead and Leg reap hits low. Both start in 12 frames. Block standing for Hammer drop or crouching for Leg reap.
+
+Each fighter except Red has one popup string. Red retains grounded strings and can launch from a dash, wheel kick or uppercut. To practice a juggle on flat ground, try Blue's 1,2,3 and tap 1 as the opponent comes down. An early follow-up can be buffered during flight. Opponents pass through platforms above the launch level while juggled. The camera zooms out to keep both the highest fighter and the ground visible while the HUD stays at a fixed size.
 
 Only Rainbow, Transparent and Monochrome can select their matching bosses online and in the signed-in offline slot. These accounts have all ten achievements. Angel, Server Owner, Sebas, Austin7 and Jinxy can select all 11 regular colors, including Brown and Pink. These checks use exact usernames. A guest or dummy is selected independently of the signed-in player's restriction.
 
@@ -66,6 +68,9 @@ Each row describes one hit. Startup counts the input tick as frame 1 and gives t
 | 2,1,4 | Low punch | 2 | Low | 5 | 11 | 3 | 14 | +4 | -4 | Yes |
 | 2,1,4 | Rib strike | 1 | Mid | 4 | 9 | 3 | 13 | +4 | -3 | Yes |
 | 2,1,4 | Leg reap | 4 | Low | 7 | 12 | 4 | 19 | +22 KD | -10 | No |
+| 2,1,1 | Low punch | 2 | Low | 5 | 11 | 3 | 14 | +4 | -4 | Yes |
+| 2,1,1 | Rib strike | 1 | Mid | 4 | 9 | 3 | 13 | +4 | -3 | Yes |
+| 2,1,1 | Hammer drop | 1 | Overhead | 7 | 12 | 4 | 19 | +22 KD | -10 | No |
 | B1,2,3 | Backfist | B1 | High | 5 | 9 | 3 | 13 | +4 | +1 | Yes |
 | B1,2,3 | Hook | 2 | High | 5 | 8 | 3 | 12 | +5 | +1 | Yes |
 | B1,2,3 | Heel drop | 3 | Overhead | 9 | 20 | 4 | 21 | +20 KD | -12 | No |
@@ -85,9 +90,9 @@ Each row describes one hit. Startup counts the input tick as frame 1 and gives t
 - **1,1,2** ends with a punch and a backward roll. On an uninterrupted sequence against a full-health normal opponent the hits deal 3, 2 and 6 for 11 total.
 - **F3,3** finishes with an overhead cartwheel and grounded knockdown. The two hits deal 14 total before any character modifiers.
 - **F2,F1** finishes with a standing palm push. The two hits deal 11 total.
-- **2,1,4** ends low. **B1,2,3** delays the heel drop with five extra frames before startup and permits defense. **B2,4** mixes overhead and low and allows a final special cancel.
+- **2,1,4** ends low and **2,1,1** ends overhead. **B1,2,3** delays the heel drop with five extra frames before startup and permits defense. **B2,4** mixes overhead and low and allows a final special cancel.
 
-All nine stay grounded against a grounded opponent. The universal uppercut, dash and flame halo still launch. Strings use shared opening normals and editable follow-up definitions. Change a route in the character table to change its sequence. A new follow-up can use an existing pose or a new pose in the joint solver.
+All ten stay grounded against a grounded opponent. The universal uppercut, dash and flame halo still launch. Strings use shared opening normals and editable follow-up definitions. Change a route in the character table to change its sequence. A new follow-up can use an existing pose or a new pose in the joint solver.
 
 ## Simulation and presentation
 
@@ -138,7 +143,7 @@ The ignored private server/usernameRules.js was missing from this workspace. Its
 ## Verification and limits
 
 - **77 automated tests passed** with `npm test`. The production build succeeded. Lint completed with zero errors and nine React hook dependency warnings in App.jsx.
-- The simulation suite checked the 280 normal/character combinations for startup, active frames, recovery and damage, all 42 special inputs in both orientations, all 87 string sequences and all nine Red outcomes. Separate tests exercised special effects, transformations, summons, held inputs and recasts. These are controlled scenarios, not an exhaustive matchup matrix.
+- The simulation suite checked the 280 normal/character combinations for startup, active frames, recovery and damage, all 42 special inputs in both orientations, all 92 string sequences and all ten Red outcomes. Separate tests exercised special effects, transformations, summons, held inputs and recasts. These are controlled scenarios, not an exhaustive matchup matrix.
 - Interaction tests covered first-contact advantage on representative attacks, stance logic, whiff punishment, true versus interruptible links, jab → dash → uppercut, counter expiry, juggle and hit limits, corner pressure, chip, held buttons, cooldowns, freeze expiry, all three breakers and round persistence, cross-ups, wake-up, trades, score locking, both Checkmate exits, practice and every platform. Simulated 24, 30, 60, 75 and 144 Hz render intervals yielded the same tick count. Seeded CPU matches made contact and completed on five stages at each difficulty. An input test verified a 12-hit uppercut juggle for 25 damage. Additional checks covered early and late air catches beneath platforms and all 14 finishers in both player slots.
 - Two authenticated Socket.IO clients completed two ranked matches against an isolated local server with SQLite. At 0 and 85 ms of injected input delay, 1,812 and 1,889 common snapshots respectively were identical. The test also checked a breaker, failed client state and score submissions, one result per participant, consecutive rating changes and a subsequent disconnect forfeit. Four additional pairs of authenticated accounts verified all eight username rules during character selection.
 - `node tests/browser.mjs` passed against the production build in headless Edge. It entered Practice, Single Player, local 1v1, co-op and Ladder, inspected the tables, changed tabs, refreshed practice and navigated with a simulated PlayStation pad. Screenshots of the arena, move list, held charge, Checkmate, the win screen and a gallery of all 14 Fatal Error sequences were reviewed. Set BROWSER_PATH for a different Chromium executable.

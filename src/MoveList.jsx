@@ -5,6 +5,16 @@ import { commandText, label } from './bindings.js'
 const tabs=['Normals','Strings','Special Moves','Finishing Moves']
 const signed=n=>n>0?'+'+n:n
 
+function findMixup(strings) {
+  const opener=route=>route.command.split(' ').slice(0,-1).join(' ')
+  for (const high of strings) {
+    if (high.hits.at(-1).type!=='Overhead') continue
+    const low=strings.find(route=>route.hits.at(-1).type==='Low' && opener(route)===opener(high))
+    if (low) return [high,low]
+  }
+  return []
+}
+
 function advantage(m,block) {
   if (m.type==='Self' || m.type==='Counter' || (block && m.type==='Unblockable')) return '—'
   if (!block && m.knockdown) return signed(m.hit)+' KD'
@@ -22,6 +32,8 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
   const binds=bindings[index]
   const commands=cmd=>commandText(cmd,binds,device)
   const rows=[[...Object.values(book.normals),book.grab],book.strings,book.specials,book.finishers][tab]
+
+  const [overhead,low]=tab===1 ? findMixup(book.strings) : []
 
   useEffect(()=>{
     let frame,prev={},next=0
@@ -82,6 +94,10 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
     <div className="flex gap-1 flex-wrap mb-2">
       {tabs.map((t,i)=><button key={t} onClick={()=>{setTab(i);panel.current.scrollTop=0}} className={'px-3 py-2 rounded-lg text-sm '+(tab===i?'bg-slate-900 text-white':'bg-gray-100')}>{t}</button>)}
     </div>
+    {tab===0 && <p className="text-xs mb-2">Forward throw catches standing block, crouch block and grounded stun. Duck without blocking to evade it.</p>}
+    {low && <p className="text-sm mb-2 text-blue-900">
+      <b>50/50</b> &middot; {commands(overhead.command)} overhead &middot; {commands(low.command)} low
+    </p>}
     <div className="overflow-auto rounded-xl border" style={{maxHeight:'39vh'}} ref={panel}>
       {tab===3 && <div className="p-6 bg-slate-950 text-white">
         <p className="text-xs font-bold tracking-widest text-red-400">FATAL ERROR</p>

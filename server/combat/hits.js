@@ -65,7 +65,10 @@ export function landThrow(g,q) {
 }
 
 function vulnerable({q,m,reflected}) {
-  if (m.id==='throw' && (!q.grounded || q.ducking || q.juggle || q.stun || q.status.freeze)) return false
+  if (m.id==='throw') {
+    const ducked=q.ducking && !q.blocking && !q.stun && !q.status.freeze
+    if (!q.grounded || q.juggle || ducked) return false
+  }
   if (q.thrown || (q.action?.move.id==='monochromegrab' && q.action.frame<q.action.move.startup)) return false
   if (q.down || q.protect || q.phase || q.burrow || q.status.armor) return false
   if (active(q.action) && q.action.move.id==='rainbowball' && !reflected) return false
@@ -111,10 +114,14 @@ export function resolve(g,contacts) {
     }
     if (m.id==='throw') {
       interrupt(q)
-      q.blockstun=q.force=q.vy=0
+      q.status.freeze=q.blockstun=q.force=q.vy=0
       q.stun=21
       q.facing=-p.facing
-      q.thrown={owner:p.id,amount:m.damage,grip:20,style:p.color}
+      if (q.combo) {
+        q.combo={...q.combo,owner:p.id,hits:q.combo.hits+1}
+        p.counter={...q.combo,combo:q.combo,ttl:68}
+      }
+      q.thrown={owner:p.id,amount:m.damage,grip:20,style:p.color,combo:q.combo}
       p.action.grip=20
       p.force=0
       continue

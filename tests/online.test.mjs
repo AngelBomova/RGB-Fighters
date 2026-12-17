@@ -58,6 +58,12 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
         } else if (state.phase!=='fight') return
         if (q.juggle && !used) { send(b,{breaker:true});used=true }
         if (state.tick%3===0) {
+          // Stop mashing during a potential KO. A delayed attack sent here
+          // can arrive in Checkmate and end it before the block hold begins.
+          if (q.health<=12 && p.action?.move.command==='D1' && !p.action.contact) {
+            send(a,{})
+            return
+          }
           const far=Math.abs(p.x-q.x)>48
           send(a,far?{moveRight:q.x>p.x,moveLeft:q.x<p.x}:state.tick%2?{duck:true,attack1:true}:{})
         }

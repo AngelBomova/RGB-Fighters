@@ -82,6 +82,8 @@ const links = {
   hook: move('Hook','backhand','High',5,8,3,12,5,1,67,8,cancel),
   body: move('Rib strike','cross','Mid',4,9,3,13,4,-3,69,4,cancel),
   heel: move('Heel drop','axe','Overhead',9,20,4,21,7,-12,75,15,{...down,gap:5}),
+  // The two finishes share startup and recovery so one timed guard cannot cover both.
+  smash: move('Hammer drop','hammer','Overhead',7,12,4,19,4,-10,80,20,down),
   reap: move('Leg reap','sweep','Low',7,12,4,19,4,-10,80,20,down),
   lift: move('Rising knee','knee','Mid',6,11,4,13,6,-11,69,9,{launch:25}),
   rise: move('Rising fist','upper','High',7,10,4,14,6,-12,67,7,{launch:25}),
@@ -93,20 +95,20 @@ const links = {
 
 // Route syntax: opening normal, then button:follow-up. Keep every prefix unambiguous.
 const routes = {
-  red: ['1 1:tap 2:blast','F3 3:cart','F2 F1:shove','2 1:body 4:reap','B1 2:hook 3:heel','B2 4:sting','3 1:body 2:shove','3 3:spin 3:thrust','1 2:body 3:spin 4:chop'],
-  blue: ['1 2:body 3:lift','F1 1:tap 4:sting','B2 2:shove','4 3:heel','F3 1:hook','2 2:rise'],
-  green: ['2 4:sting 1:shove','F1 3:arc','B1 4:reap','4 2:body 3:lift','F2 2:crush','1 4:sting 1:rise'],
-  black: ['1 2:body 4:reap','B2 3:lift','F2 1:tap 2:crush','3 4:sting','B1 1:shove','2 3:body 4:flip'],
-  white: ['1 1:tap 3:arc','F1 2:hook','B1 3:lift','2 4:sting 4:reap','F3 2:crush','4 1:rise'],
-  purple: ['1 3:lift','2 1:tap 2:body','4 4:cart','F1 4:sting','B1 3:body 4:arc','F2 3:flip'],
-  yellow: ['1 1:tap 4:sting','F1 2:body 3:lift','B1 1:tap 2:shove','F3 4:reap','2 3:heel','3 1:rise'],
-  orange: ['2 2:body 3:drive','F2 4:reap','B2 1:hook','3 2:crush','1 4:sting 3:lift','F1 4:sting 2:rise'],
-  gray: ['2 4:body 3:flip','F2 1:shove','B2 1:body 4:reap','3 3:heel','F1 1:body 2:crush','1 2:rise'],
-  brown: ['1 2:body 1:hook','B1 4:sting 3:lift','F3 3:body 2:shove','4 2:reap','F2 3:body 3:heel','2 4:flip'],
-  pink: ['1 4:sting 2:body','2 1:hook 3:lift','F1 1:tap 3:cart','B1 2:shove','4 1:tap 4:reap','F2 4:sting 1:rise'],
-  transparent: ['B2 1:body 2:crush','F1 4:sting 4:reap','1 3:body 2:rise','F3 1:body 4:sting','2 3:body 3:drive','B1 2:body 4:flip'],
-  monochrome: ['F2 2:body 3:lift','3 1:body 4:reap','B2 4:sting 3:drive','1 1:tap 1:crush','2 1:shove','4 2:body 1:rise'],
-  rainbow: ['1 3:body 3:cart','F3 4:sting 2:shove','B1 1:tap 3:flip','4 1:hook 3:arc','2 2:body 4:reap','F1 3:body 4:flip'],
+  red: ['1 1:tap 2:blast','F3 3:cart','F2 F1:shove','2 1:body 4:reap','2 1:body 1:smash','B1 2:hook 3:heel','B2 4:sting','3 1:body 2:shove','3 3:spin 3:thrust','1 2:body 3:spin 4:chop'],
+  blue: ['1 2:body 3:lift','F1 1:tap 4:sting','B2 2:shove','4 3:heel','F3 1:hook','2 2:blast'],
+  green: ['2 4:sting 1:shove','F1 3:arc','B1 4:reap','4 2:body 3:lift','F2 2:crush','1 4:sting 1:shove'],
+  black: ['1 2:body 4:reap','1 2:body 2:smash','B2 3:lift','F2 1:tap 2:crush','3 4:sting','B1 1:shove','2 3:body 4:drive'],
+  white: ['1 1:tap 3:arc','F1 2:hook','B1 3:lift','2 4:sting 4:reap','2 4:sting 2:smash','F3 2:crush','4 1:shove'],
+  purple: ['1 3:lift','2 1:tap 2:body','4 4:cart','F1 4:sting','B1 3:body 4:arc','F2 3:thrust'],
+  yellow: ['1 1:tap 4:sting','F1 2:body 3:lift','B1 1:tap 2:shove','F3 4:reap','2 3:heel','3 1:blast'],
+  orange: ['2 2:body 3:drive','F2 4:reap','B2 1:hook','3 2:crush','1 4:sting 3:lift','F1 4:sting 2:shove'],
+  gray: ['2 4:body 3:flip','F2 1:shove','B2 1:body 4:reap','3 3:heel','F1 1:body 2:crush','1 2:blast'],
+  brown: ['1 2:body 1:hook','B1 4:sting 3:lift','F3 3:body 2:shove','4 2:reap','F2 3:body 3:heel','2 4:reap'],
+  pink: ['1 4:sting 2:body','2 1:hook 3:lift','F1 1:tap 3:cart','B1 2:shove','4 1:tap 4:reap','4 1:tap 2:smash','F2 4:sting 1:shove'],
+  transparent: ['B2 1:body 2:crush','F1 4:sting 4:reap','1 3:body 2:rise','F3 1:body 4:sting','2 3:body 3:drive','B1 2:body 4:drive'],
+  monochrome: ['F2 2:body 3:lift','3 1:body 4:reap','B2 4:sting 3:drive','1 1:tap 1:crush','2 1:shove','4 2:body 1:blast'],
+  rainbow: ['1 3:body 3:cart','F3 4:sting 2:shove','B1 1:tap 3:flip','4 1:hook 3:arc','2 2:body 4:reap','2 2:body 2:smash','F1 3:body 4:thrust'],
 }
 
 function special(command, id, name, type, damage, startup, active, recovery, cooldown, options = {}) {

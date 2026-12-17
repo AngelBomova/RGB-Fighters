@@ -311,8 +311,8 @@ test('unique commands and true air catches after every popup string, B3 and D1',
       assert.ok(!seen.has(r.command),color+' '+r.command)
       seen.add(r.command)
     }
-    const pops=b.strings.filter(r=>r.hits.at(-1).launch)
-    assert.equal(pops.length,color==='red'?0:2)
+    const pops=b.strings.filter(r=>r.hits.some(m=>m.launch))
+    assert.equal(pops.length,color==='red'?0:1)
     for (const r of [...pops,...['B3','D1'].map(k=>({command:k,hits:[b.normals[k]]}))]) {
       const {g,p,q}=duel(color)
       const label=color+' '+r.command
@@ -564,7 +564,7 @@ test('all forward throws beat guard, carry forward and deal one landing hit',()=
   }
 })
 
-test('ducking evades high uppercuts and throws, even crouch guard avoids throws',()=>{
+test('neutral duck evades high uppercuts and throws, crouch block loses to throws',()=>{
   for (const attack of [{throw:true},key('D1')]) {
     const {g,q}=duel()
     step(g,{p1:attack,p2:{duck:true}})
@@ -574,7 +574,44 @@ test('ducking evades high uppercuts and throws, even crouch guard avoids throws'
   const {g,q}=duel()
   step(g,{p1:{throw:true},p2:{duck:true,block:true}})
   advance(g,70)
-  assert.equal(q.health,100)
+  assert.equal(q.health,91)
+})
+
+test('grounded stun and freeze allow a throw and the counter includes landing damage',()=>{
+  for (const move of [books.red.normals.D2,books.blue.specials[0]]) {
+    const {g,p,q}=duel()
+    resolve(g,[{p,q,m:move}])
+    assert.ok(q.stun || q.status.freeze)
+    step(g,{p1:{throw:true},p2:{duck:true}})
+    advance(g,16)
+    assert.ok(q.thrown?.grip)
+    assert.equal(q.status.freeze || 0,0)
+    advance(g,55)
+    assert.equal(q.health,100-move.damage-9)
+    assert.equal(p.counter.hits,2)
+    assert.equal(p.counter.damage,move.damage+9)
+  }
+})
+
+test('matched 50/50 endings require opposite guards after the same blocked opener',()=>{
+  for (const color of ['red','black','white','pink','rainbow']) {
+    const routes=books[color].strings
+    const high=routes.find(r=>r.hits.at(-1).name==='Hammer drop')
+    const prefix=high.command.slice(0,-1)
+    const low=routes.find(r=>r.command===prefix+'4')
+    assert.equal(high.hits.at(-1).startup,low.hits.at(-1).startup)
+    assert.deepEqual(high.hits.slice(0,-1),low.hits.slice(0,-1))
+    for (const route of [high,low]) for (const duck of [true,false]) {
+      const {g,p}=duel(color)
+      const inputs=route.hits.flatMap(m=>[key(m.command),{}])
+      for (let i=0;i<70;i++) {
+        const end=p.action?.path.length===3
+        step(g,{p1:inputs[i] || {},p2:{block:true,duck:end?duck:true}})
+        if (p.action?.path.length===3 && p.action.contact) break
+      }
+      assert.equal(p.action?.contact,(route===low)===duck?'block':'hit',color+' '+route.command)
+    }
+  }
 })
 
 test('breakers move apart over time and preserve height on activation',()=>{
