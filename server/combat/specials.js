@@ -71,7 +71,7 @@ export function cast(g,p,spawn) {
     case 'shotgunpellet':
     case 'downshot':
       for (const s of [-.22,-.07,.07,.22]) {
-        shoot(g,p,m,id==='downshot'?{x:p.x,y:p.y-15,vx:s*16,vy:12,radius:5}:
+        shoot(g,p,m,id==='downshot'?{x:p.x,y:p.y-39,vx:s*43,vy:11,radius:5}:
           {vx:p.facing*13,vy:s*13,radius:5})
       }
       if (id==='downshot') { p.vy=-22; p.grounded=false }

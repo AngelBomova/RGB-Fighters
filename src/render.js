@@ -145,6 +145,13 @@ function fighter(ctx,g,p,debug) {
   ctx.restore()
 }
 
+export function drawChampion(canvas,p,tick) {
+  const ctx=canvas.getContext('2d')
+  ctx.setTransform(4,0,0,4,0,0)
+  ctx.clearRect(0,0,canvas.width/4,canvas.height/4)
+  fighter(ctx,{clock:tick},{...p,x:64,y:112,dance:true})
+}
+
 function hud(ctx,g,p,index) {
   const right=p.team===2,x=right?650:30,y=14+index*69
   const name=p.color[0].toUpperCase()+p.color.slice(1)

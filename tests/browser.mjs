@@ -95,7 +95,7 @@ try {
   await click('Special Moves')
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),3)
   await click('Pin to screen')
-  assert.ok(await run("document.querySelector('aside').innerText.includes('Back \u203a Forward \u203a High Punch (I)')"))
+  assert.ok(await run("document.querySelector('aside').innerText.includes('Back \u203a Forward \u203a Low Punch (O)')"))
   await click('Strings')
   for(let i=0;i<5;i++) await click('Pin to screen')
   assert.equal(await run("document.querySelector('aside').children.length"),5)
@@ -105,6 +105,8 @@ try {
   assert.ok(await run('document.body.innerText.includes("Split Second")'))
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),0)
   await click('Close')
+  await capture('pins')
+  assert.ok(await run("parseFloat(getComputedStyle(document.querySelector('aside')).fontSize)>12"))
   await click('Fatal Error Practice')
   await run("window.checkLabels=[];const hud=document.querySelector('canvas').getContext('2d');const drawLabel=hud.fillText.bind(hud);hud.fillText=(...a)=>{checkLabels.push(a[0]);drawLabel(...a)}")
   await wait(200)
@@ -206,13 +208,20 @@ try {
   const gallery=await call('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:`(async()=>{
     const {createMatch,practiceFatal,step,snapshot}=await import('/server/combat/match.js')
     const {roster}=await import('/server/combat/moves.js')
-    const {render}=await import('/src/render.js')
+    const {render,drawChampion}=await import('/src/render.js')
+    const champion=document.createElement('canvas')
+    champion.width=512
+    champion.height=480
     const canvas=document.createElement('canvas')
     const sheet=document.createElement('canvas')
     sheet.width=1200; sheet.height=14*135
     const ctx=sheet.getContext('2d')
     for(const [row,color] of roster.entries()){
       const game=createMatch({practiceDummy:true,humans:[{slot:'p1',team:1,color}],ai:[{slot:'dummy',team:2,color:color==='blue'?'red':color==='brown'?'brown':'blue',dummy:true}]})
+      drawChampion(champion,game.fighters[0],0)
+      const start=champion.toDataURL()
+      drawChampion(champion,game.fighters[0],15)
+      if(start===champion.toDataURL()) throw Error('Static champion '+color)
       practiceFatal(game)
       for(let i=0;i<180;i++)step(game,{p1:{block:true}})
       let col=0

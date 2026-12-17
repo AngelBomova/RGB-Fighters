@@ -118,74 +118,74 @@ function special(command, id, name, type, damage, startup, active, recovery, coo
 const guard = { pose:'guard', range:0, hitstun:0, blockstun:0 }
 const specials = {
   red: [
-    special('BF1','fireball','Fireball','High',5,14,1,20,30,{speed:8}),
+    special('BF2','fireball','Fireball','High',5,14,1,20,30,{speed:8}),
     special('BF4','dash','Blazing dash','Unblockable',4,12,25,10,120,{pose:'straight',range:52,launch:25,push:7,travel:12}),
-    special('DB2','fireanti','Flame halo','Unblockable',4,15,5,10,60,{pose:'upper',range:96,launch:25,push:6}),
+    special('DB1','fireanti','Flame halo','Unblockable',4,15,5,10,60,{pose:'upper',range:96,launch:25,push:6}),
   ],
   blue: [
-    special('BF1','iceball','Ice ball','High',4,17,1,25,300,{speed:7,freeze:180}),
+    special('BF2','iceball','Ice ball','High',4,17,1,25,300,{speed:7,freeze:180}),
     special('DF2','sloworb','Glacial orb','Mid',9,22,1,23,240,{speed:2.2,launch:25}),
-    special('DB4','snowflake','Snowflake','High',3,12,1,16,30,{speed:10,radius:15}),
+    special('DB1','snowflake','Snowflake','High',3,12,1,16,30,{speed:10,radius:15}),
   ],
   green: [
-    special('BF1','poisonorb','Poison drain','Unblockable',0,32,1,25,150,{speed:12,push:0,hitstun:0,ticks:5,drain:1}),
+    special('BF2','poisonorb','Poison drain','Unblockable',0,32,1,25,150,{speed:12,push:0,hitstun:0,ticks:5,drain:1}),
     special('DD2','heal','Regenerate','Self',0,120,1,12,20,{...guard,channel:true}),
-    special('DB3','greenarc','Toxic arc','Unblockable',4,26,1,21,90),
+    special('DB1','greenarc','Toxic arc','Unblockable',4,26,1,21,90),
   ],
   black: [
-    special('BF1','blackball','Void seal','Mid',7,19,1,23,150,{launch:25}),
+    special('BF2','blackball','Void seal','Mid',7,19,1,23,150,{launch:25}),
     special('DB1','chargeball','Charged void','Mid',8,16,1,24,180,{hitstun:18,hold:'release',chargeStep:12.5}),
     special('DD4','haste','Time bend','Self',0,60,1,10,600,guard),
   ],
   white: [
     special('BF4','whiteball','Low light','Low',5,16,1,18,60,{speed:8}),
-    special('DB2','whitedrop','Light drop','Overhead',8,22,1,21,180,{launch:25}),
-    special('BF1','tripleball','Triple ray','High',5,20,1,25,120,{speed:11}),
+    special('DB1','whitedrop','Light drop','Overhead',8,22,1,21,180,{launch:25}),
+    special('BF2','tripleball','Triple ray','High',5,20,1,25,120,{speed:11}),
   ],
   purple: [
-    special('BF1','purpleball','Amplify','High',4,16,1,19,60,{speed:12}),
+    special('BF2','purpleball','Amplify','High',4,16,1,19,60,{speed:12}),
     special('DD3','boost','Overdrive','Self',0,60,1,10,600,guard),
     special('BF4','purpleroll','Psychic roll','Low',6,12,120,14,120,{pose:'roll',range:39,travel:10,launch:25}),
   ],
   yellow: [
-    special('BF1','yellowspear','Lightning tether','Mid',2,18,1,5,300,{speed:20,radius:7,hold:'release',freeze:180,push:0}),
+    special('BF2','yellowspear','Lightning tether','Mid',2,18,1,5,300,{speed:20,radius:7,hold:'release',freeze:180,push:0}),
     special('DB2','reflect','Reflect','Self',0,6,1,8,86,{...guard,channel:true}),
     special('DF4','yellowwave','Rising current','Low',5,30,1,19,90,{launch:25}),
   ],
   orange: [
-    special('BF1','shotgunpellet','Scatter shot','Mid',4,18,1,23,120),
-    special('DD3','downshot','Blast jump','Overhead',4,14,1,17,120),
+    special('BF2','shotgunpellet','Scatter shot','Mid',5,14,1,23,120,{pellets:4,push:145}),
+    special('DD2','downshot','Blast jump','Overhead',5,11,1,17,120,{pellets:4,push:145}),
     special('FB1','orangeharpoon','Harpoon / pull','Mid',2,14,1,18,180,{speed:14,radius:7,push:0,hitstun:6}),
   ],
   gray: [
-    special('BF1','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:86}),
+    special('BF2','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:86}),
     special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{pose:'wheel',range:112,push:22}),
     special('DB4','graypeak','Stone peak','Low',6,19,1,19,120,{range:64,hitstun:60}),
   ],
   brown: [
     special('BF3','brownshift','Earth shift','Mid',5,16,80,15,300,{range:31,travel:12,freeze:180}),
     special('DD2','armor','Stone skin','Self',0,60,1,12,900,guard),
-    special('BF1','browncolorball','Mimic','High',2,15,1,18,60,{speed:8}),
+    special('BF2','browncolorball','Mimic','High',2,15,1,18,60,{speed:8}),
   ],
   pink: [
-    special('BF1','pinkplus','Eight points','High',4,17,1,22,120),
+    special('BF2','pinkplus','Eight points','High',4,17,1,22,120),
     special('DB2','parry','Counter','Counter',7,7,30,16,60,{pose:'guard',launch:25,range:0}),
     special('DD4','pinkteleport','Mark / return','Unblockable',4,30,1,18,300,{range:72,launch:25}),
   ],
   transparent: [
-    special('DF3','transparentrise','Burrow','Unblockable',12,28,5,22,480,{pose:'upper',range:48,launch:25,hold:153}),
+    special('DF1','transparentrise','Burrow','Unblockable',12,28,5,22,480,{pose:'upper',range:48,launch:25,hold:153}),
     special('DD2','transparentpound','Ground pound','Unblockable',9,60,18,22,360,{pose:'hammer',freeze:180}),
-    special('BF1','transparentdebuff','Weaken','Mid',7,18,1,20,180,{speed:12}),
+    special('BF2','transparentdebuff','Weaken','Mid',7,18,1,20,180,{speed:12}),
   ],
   monochrome: [
-    special('BF1','monochromeball','Tracking missile','Overhead',3,19,1,19,60,{homing:true,speed:8.5,launch:25}),
+    special('BF2','monochromeball','Tracking missile','Overhead',3,19,1,19,60,{homing:true,speed:8.5,launch:25}),
     special('DB4','monochromewave','Null wave','Unblockable',12,38,1,27,480,{speed:7.5,radius:16,freeze:180}),
     special('DF2','monochromegrab','Long throw','Unblockable',17,30,1,26,240,{pose:'straight',range:190,launch:17,push:0}),
   ],
   rainbow: [
-    special('BF1','rainbowball','Prism turret','High',3,24,180,24,600,{homing:true,speed:12}),
+    special('BF2','rainbowball','Prism turret','High',3,24,180,24,600,{homing:true,speed:12}),
     special('DD2','summon','Call ally','Self',0,36,1,20,1200,guard),
-    special('DB3','rainbowgrenade','Prism grenade','Unblockable',18,32,1,24,300,{launch:25}),
+    special('DB1','rainbowgrenade','Prism grenade','Unblockable',18,32,1,24,300,{launch:25}),
   ],
 }
 

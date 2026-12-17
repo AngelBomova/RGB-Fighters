@@ -5,11 +5,19 @@ export const DEFAULT_P1={moveLeft:'a',moveRight:'d',jump:'w',duck:'s',block:'p',
 export const DEFAULT_P2={moveLeft:'arrowleft',moveRight:'arrowright',jump:'arrowup',duck:'arrowdown',block:'0',
   attack1:'1',attack2:'2',attack3:'3',attack4:'4',throw:']',breaker:'5'}
 export const DEFAULT_P1_CONTROLLER={moveLeft:'xbox:dpad-left',moveRight:'xbox:dpad-right',
-  jump:'xbox:dpad-up',duck:'xbox:dpad-down',block:'xbox:rt',attack1:'xbox:x',
-  attack2:'xbox:y',attack3:'xbox:a',attack4:'xbox:b',throw:'xbox:rb',breaker:'xbox:lt'}
+  jump:'xbox:dpad-up',duck:'xbox:dpad-down',block:'xbox:rt',attack1:'xbox:y',
+  attack2:'xbox:x',attack3:'xbox:b',attack4:'xbox:a',throw:'xbox:rb',breaker:'xbox:lt'}
 
 export const ACTION_LABELS={moveLeft:'Move Left',moveRight:'Move Right',jump:'Jump',duck:'Duck',block:'Block',
   attack1:'1 · High Punch',attack2:'2 · Low Punch',attack3:'3 · High Kick',attack4:'4 · Low Kick',throw:'Forward Throw',breaker:'Combo Breaker'}
+
+// Upgrade only the old stock layout. Save subsequent changes under v3 so
+// deliberately rebinding to the old layout survives a reload.
+export function upgradeController(saved) {
+  const old={...DEFAULT_P1_CONTROLLER,attack1:'xbox:x',attack2:'xbox:y',attack3:'xbox:a',attack4:'xbox:b'}
+  const layout=migrate(saved,DEFAULT_P1_CONTROLLER)
+  return actions.every(key=>layout[key]===old[key]) ? {...DEFAULT_P1_CONTROLLER} : layout
+}
 
 export function migrate(saved,defaults) {
   if (!saved) return {...defaults}

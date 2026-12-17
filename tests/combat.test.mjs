@@ -148,7 +148,7 @@ test('breakers require a combo, consume one edge and persist between rounds',()=
   assert.equal(g.fighters[1].breakers,0)
 })
 test('Checkmate ends on the first hit or timeout and plays a normal victory',()=>{
-  for(const attack of ['1','D1','B4','BF1',null]) {
+  for(const attack of ['1','D1','B4','BF2',null]) {
     const {g,p,q}=duel()
     g.rounds[0]=1
     q.health=0
@@ -157,7 +157,7 @@ test('Checkmate ends on the first hit or timeout and plays a normal victory',()=
     step(g,{p2:{jump:true,breaker:true,block:true}})
     assert.ok(q.dizzy && !q.blocking && q.grounded)
     if (attack) {
-      const move=attack==='BF1'?books.red.specials[0]:books.red.normals[attack]
+      const move=attack==='BF2'?books.red.specials[0]:books.red.normals[attack]
       enter(g,move)
       advance(g,move.startup-2)
       assert.equal(g.phase,'checkmate')
@@ -588,8 +588,8 @@ test('breakers move apart over time and preserve height on activation',()=>{
   assert.ok(q.x-p.x>145)
 })
 
-test('charge walking is slower, and every character has a BF1 projectile',()=>{
-  for (const color of roster) assert.ok(books[color].specials.some(m=>m.command==='BF1'))
+test('charge walking is slower, and every character has a BF2 projectile',()=>{
+  for (const color of roster) assert.ok(books[color].specials.some(m=>m.command==='BF2'))
   const {g,p}=duel('black',330)
   enter(g,books.black.specials.find(m=>m.id==='chargeball'))
   step(g,{p1:{moveRight:true,attack1:true}})

@@ -158,6 +158,22 @@ export function pose(p,tick) {
     shoulder[0]=8*Math.sin(tick*.21)+2*Math.sin(tick*1.7)
     shoulder[1]+=6+idle*3
     fists=[[-13,-23],[16,-20]]
+  } else if (p.dance) {
+    // Two rocking steps, alternating knee lifts and a double fist pump.
+    const beat=tick*Math.PI/30
+    const sway=Math.sin(beat), bounce=Math.abs(sway)
+    const pump=(1-Math.cos(beat*2))*.5
+    const both=(1-Math.cos(beat*.5))*.5
+    pelvis=[8*sway,-31-5*bounce]
+    shoulder=[-6*sway,-55-6*bounce]
+    fists=[-1,1].map(side=>{
+      const up=pump*(both+(1-both)*Math.max(0,side*sway))
+      return [shoulder[0]+side*(26-9*up),shoulder[1]+9-40*up]
+    })
+    feet=[-1,1].map(side=>{
+      const step=Math.max(0,-side*sway)
+      return [side*(16+10*step),-21*step]
+    })
   } else if (p.victory) {
     const t=smooth(p.victory/28)
     pelvis=[0,-36]

@@ -121,7 +121,7 @@ export function resolve(g,contacts) {
     }
     const prior=q.combo
     const hits=1+(prior?.hits || 0)
-    const percent=Math.max(10,100-12*(hits-1))
+    const percent=m.pellets?100:Math.max(10,100-12*(hits-1))
     const scaled=m.damage*percent*(p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)
     const amount=Math.min(q.form || q.health,Math.max(m.damage?1:0,Math.floor(scaled/100)))
     const throwing=m.id==='monochromegrab' && hits<comboLimit && q.juggle<airLimit-1
@@ -134,7 +134,7 @@ export function resolve(g,contacts) {
     q.stun=Math.max(1,m.hitstun-2*Math.max(0,hits-3))
     q.combo={owner:p.id,hits,uppercuts:uppercuts+Number(uppercut),damage:(prior?.damage || 0)+(throwing?0:amount)}
     if (hits>=2) p.counter={...q.combo,combo:q.combo,ttl:68}
-    impulse(p,q,q.juggle ? Math.min(3,m.push*.25) : m.push)
+    impulse(p,q,q.juggle && !m.pellets ? Math.min(3,m.push*.25) : m.push)
     if (throwing) {
       q.x=clampX(p.x+p.facing*m.range)
       q.y=p.y

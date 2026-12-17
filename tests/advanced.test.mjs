@@ -6,7 +6,7 @@ import { resolve } from '../server/combat/hits.js'
 import { queueInput } from '../server/combat/input.js'
 import { stages } from '../server/combat/arena.js'
 import { onlineConfig } from '../server/arena.js'
-import { readActions, DEFAULT_P1, DEFAULT_P1_CONTROLLER, commandText, migrate } from '../src/bindings.js'
+import { readActions, DEFAULT_P1, DEFAULT_P1_CONTROLLER, commandText, migrate, upgradeController } from '../src/bindings.js'
 
 function setup(color='red',x=145) {
   const g=createMatch({stage:'default',humans:[{team:1,slot:'p1',color},{team:2,slot:'p2',color:'blue'}],ai:[]})
@@ -29,11 +29,11 @@ test('keyboard, both standard pad directions and custom bindings match the displ
     assert.deepEqual(read('rb'),{throw:true})
   }
   const saved=migrate({punch:'h',kick:'n',special1:'m',special2:'u'},DEFAULT_P1)
-  assert.equal(commandText('BF1',saved,'keyboard',1),'Back \u203a Forward \u203a High Punch (H)')
-  assert.equal(commandText('BF1',saved,'keyboard',-1),'Back \u203a Forward \u203a High Punch (H)')
-  assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'□ , □ , △')
+  assert.equal(commandText('BF2',saved,'keyboard',1),'Back \u203a Forward \u203a Low Punch (N)')
+  assert.equal(commandText('BF2',saved,'keyboard',-1),'Back \u203a Forward \u203a Low Punch (N)')
+  assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'\u25b3 , \u25b3 , \u25a1')
   const {g,p}=setup()
-  for (const k of ['a','d','h']) step(g,{p1:readActions({[k]:true},saved)})
+  for (const k of ['a','d','n']) step(g,{p1:readActions({[k]:true},saved)})
   assert.equal(p.action.move.id,'fireball')
   assert.deepEqual(readActions({'[':true},DEFAULT_P1),{throw:true})
   assert.equal(commandText('T',DEFAULT_P1_CONTROLLER,'xbox'),'Forward Throw (RB)')
@@ -135,7 +135,7 @@ test('held buttons cannot repeat jumps, breakers, attacks or stale fireballs',()
   step(g,{p1:{jump:true},p2:{breaker:true}})
   run(g,100)
   assert.ok(p.grounded)
-  for(const k of ['moveLeft','moveRight','attack1']) step(g,{p1:{[k]:true}})
+  for(const k of ['moveLeft','moveRight','attack2']) step(g,{p1:{[k]:true}})
   run(g,13)
   assert.equal(g.shots.length,1)
   run(g,200)
@@ -162,7 +162,7 @@ test('projectile lockouts, nonlethal chip, reflection, parry and temporary statu
   assert.ok(!q.action && !q.blocking && q.grounded)
   run(g,190)
   assert.ok(!q.status.freeze && p.cooldowns.iceball)
-  for (const k of ['moveLeft','moveRight','attack1']) step(g,{p1:{[k]:true}})
+  for (const k of ['moveLeft','moveRight','attack2']) step(g,{p1:{[k]:true}})
   assert.equal(p.action,null)
   strike(p,books.red.specials[0])
   strike(q,books.yellow.specials[1])
@@ -326,5 +326,29 @@ test('the airborne halo connects above Red and misses a grounded target',()=>{
     step(g)
     assert.equal(q.juggle,Number(air))
     assert.equal(q.health,air?96:100)
+  }
+})
+
+test('controller defaults migrate once and leave custom controls intact',()=>{
+  const pad=DEFAULT_P1_CONTROLLER
+  assert.deepEqual([pad.attack1,pad.attack2,pad.attack3,pad.attack4],['xbox:y','xbox:x','xbox:b','xbox:a'])
+  const old={...pad,attack1:pad.attack2,attack2:pad.attack1,attack3:pad.attack4,attack4:pad.attack3}
+  assert.deepEqual(upgradeController(old),pad)
+  const custom={...old,block:'xbox:lb'}
+  assert.deepEqual(upgradeController(custom),custom)
+  assert.equal(books.red.specials.find(m=>m.id==='fireanti').command,'DB1')
+})
+
+test('Orange fires four pellets with five damage per hit and strong pushback',()=>{
+  for (const [index,startup,damage] of [[0,14,20],[1,11,5]]) {
+    const {g,p,q}=setup('orange',140)
+    const m=books.orange.specials[index]
+    assert.equal(m.startup,startup)
+    strike(p,m)
+    run(g,8)
+    assert.equal(g.shots.length+(damage/5),4)
+    run(g,32)
+    assert.equal(100-q.health,damage)
+    assert.ok(q.x-140>140)
   }
 })

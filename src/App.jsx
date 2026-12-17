@@ -1,7 +1,9 @@
 import { selectionColors, allRegularColors, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
+import { createMatch } from '../server/combat/match.js';
+import { drawChampion } from './render';
 import MoveList from './MoveList';
-import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandText, migrate } from './bindings';
+import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandText, migrate, upgradeController } from './bindings';
 import homepageUrl from "./assets/homepage.png";
 import rgbLogoUrl from "./assets/RGBlogo.png";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +28,22 @@ const ONLINE_STAGE_CHOICES = [
   { key: "hourglass", name: "Hourglass" },
   { key: "bottom", name: "Bottom" },
 ];
+
+function LadderChampion({color}) {
+  const canvas=useRef(null);
+  useEffect(()=>{
+    const [winner]=createMatch({humans:[{slot:"p1",team:1,color}],ai:[]}).fighters;
+    let frame;
+    const animate=now=>{
+      drawChampion(canvas.current,winner,now*.06);
+      frame=requestAnimationFrame(animate);
+    };
+    frame=requestAnimationFrame(animate);
+    return ()=>cancelAnimationFrame(frame);
+  },[color]);
+  return <canvas ref={canvas} aria-label={color+" victory dance"} width="512" height="480"
+    className="mx-auto" style={{width:"min(260px, 34vh)",height:"auto"}} />;
+}
 
 function FighterGame() {
   const [tailwindLoaded, setTailwindLoaded] = useState(false);
@@ -285,7 +303,13 @@ const toggleFullscreen = async () => {
     const binds = loadBinds("rgb_fighters_keybinds_p2_v4", DEFAULT_P2);
     return Object.fromEntries(Object.entries(binds).map(([k,v]) => [k,Object.values(p1Binds).includes(v) ? "" : v]));
   });
-  const [p1ControllerBinds, setP1ControllerBinds] = useState(() => loadBinds("rgb_fighters_controller_binds_p1_v2", DEFAULT_P1_CONTROLLER));
+  const [p1ControllerBinds, setP1ControllerBinds] = useState(() => {
+    try {
+      const saved=localStorage.getItem("rgb_fighters_controller_binds_p1_v3");
+      if (saved) return migrate(JSON.parse(saved), DEFAULT_P1_CONTROLLER);
+      return upgradeController(JSON.parse(localStorage.getItem("rgb_fighters_controller_binds_p1_v2")));
+    } catch { return DEFAULT_P1_CONTROLLER; }
+  });
   const p1BindsRef = useRef(p1Binds);
   const p2BindsRef = useRef(p2Binds);
   const p1ControllerBindsRef = useRef(p1ControllerBinds);
@@ -301,7 +325,7 @@ const toggleFullscreen = async () => {
   useEffect(() => {
     p1ControllerBindsRef.current = p1ControllerBinds;
     try {
-      localStorage.setItem("rgb_fighters_controller_binds_p1_v2", JSON.stringify(p1ControllerBinds));
+      localStorage.setItem("rgb_fighters_controller_binds_p1_v3", JSON.stringify(p1ControllerBinds));
     } catch { /* Continue if browser storage or media is unavailable. */ }
   }, [p1ControllerBinds]);
 
@@ -1378,6 +1402,10 @@ const toggleFullscreen = async () => {
       setGameOver(over || state.phase === "round");
       setMatchWinnerText(over ? "Team " + state.winner : null);
       setRoundWinnerText(state.winner ? "Team " + state.winner + " won the round" : "Draw");
+      if (over && mode==="ladder" && ladderIndex===LADDER_BOSS_INDEX && state.winner===1) {
+        setLadderWin(true);
+        setMenuStep("ladder_result");
+      }
       if (over) { setPins([]); setSettingsOpen(false); }
     }
   });
@@ -2950,11 +2978,7 @@ const toggleFullscreen = async () => {
 
       if (matchWinnerText === "Team 1") {
         const next = ladderIndex + 1;
-        if (next >= LADDER_TOTAL_MATCHES) {
-          setLadderWin(true);
-          setMenuStep("ladder_result");
-          return;
-        }
+
         setLadderIndex(next);
         setStage(randStage());
         setGameOver(false);
@@ -2987,13 +3011,19 @@ const toggleFullscreen = async () => {
 
         {!fatalScene && <GlobalSettingsButton />}
         {!fatalScene && !gameOver && pins.length>0 && <aside aria-label="Pinned moves"
-          className="absolute left-3 pointer-events-none space-y-1 text-white text-xs" style={{top:gameConfig.humans.length+gameConfig.ai.length>2?"31%":"18%"}}>
+          className="absolute pointer-events-none text-white space-y-1" style={{
+            // The arena is 900 x 500, centered and scaled to fit the viewport.
+            left:"calc(50% - min(21.45vw, 38.61vh))",
+            top:training.frames && mode==="practice" ? "calc(50% - min(19vw, 34.2vh))" : "calc(50% - min(26.22vw, 47.2vh))",
+            width:mode==="practice" ? "min(32vw, 57.6vh)" : "min(16.5vw, 29.7vh)",
+            fontSize:"clamp(14px, min(1.32vw, 2.38vh), 26px)",lineHeight:1.16
+          }}>
           {pins.map(({id,index,color,name,command})=>{
             const pad=index===0 && pinDevice!=="keyboard";
             const binds=index===1?p2Binds:pad?p1ControllerBinds:p1Binds;
-            return <div key={id} className="bg-slate-950/80 rounded-md px-3 py-1 w-fit">
+            return <div key={id} className="bg-slate-950/90 rounded-md px-2 py-1 w-fit max-w-full">
               <b className="capitalize">{color} &middot; {name}</b>
-              <div className="text-sky-200">{commandText(command,binds,pad?pinDevice:"keyboard")}</div>
+              <div className="text-sky-200 font-medium">{commandText(command,binds,pad?pinDevice:"keyboard")}</div>
             </div>
           })}
         </aside>}
@@ -3092,7 +3122,10 @@ const toggleFullscreen = async () => {
 
           {ladderWin ? (
             <>
-              <p className="text-lg font-light text-gray-600 mb-10">You are the Ultimate RGB Fighter!</p>
+              <p className="text-lg font-light text-gray-600">You are the Ultimate RGB Fighter!</p>
+              <LadderChampion color={offlineColor} />
+              <div className="flex flex-wrap gap-3 justify-center">
+              <button onClick={goHome} className="rounded-2xl px-6 py-3 border border-gray-300 hover:bg-gray-50">Return to Home</button>
               <button
                 onClick={() => {
                   setLadderWin(false);
@@ -3103,6 +3136,7 @@ const toggleFullscreen = async () => {
               >
                 Run Ladder Again
               </button>
+              </div>
             </>
           ) : (
             <>

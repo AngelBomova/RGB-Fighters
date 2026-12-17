@@ -9,10 +9,10 @@ The shared 60 Hz match runs locally for offline modes and in Node for online mat
 | Left / right | A / D | ← / → | D-pad or left stick | D-pad or left stick |
 | Jump / crouch | W / S | ↑ / ↓ | Up / down | Up / down |
 | Block | P | 0 | RT | R2 |
-| 1 · High punch | I | 1 | X | Square |
-| 2 · Low punch | O | 2 | Y | Triangle |
-| 3 · High kick | K | 3 | A | Cross |
-| 4 · Low kick | L | 4 | B | Circle |
+| 1 · High punch | I | 1 | Y | Triangle |
+| 2 · Low punch | O | 2 | X | Square |
+| 3 · High kick | K | 3 | B | Circle |
+| 4 · Low kick | L | 4 | A | Cross |
 | Forward throw | [ | ] | RB | R1 |
 | Combo breaker | Enter | 5 | LT | L2 |
 | Move List | Escape or Move List | Same | Menu | Options |
@@ -25,22 +25,22 @@ F means toward the opponent, B means away, D means down and J means airborne. A 
 
 | Fighter | Special moves | Strings |
 |---|---|---|
-| Red | Fireball `BF1` · Blazing dash `BF4` · Flame halo `DB2` | `1,1,2` · `F3,3` · `F2,F1` · `2,1,4` · `B1,2,3` · `B2,4` · `3,1,2` · `3,3,3` · `1,2,3,4` |
-| Blue | Ice ball `BF1` · Glacial orb `DF2` · Snowflake `DB4` | `1,2,3` · `F1,1,4` · `B2,2` · `4,3` · `F3,1` · `2,2` |
-| Green | Poison drain `BF1` · Regenerate `DD2` · Toxic arc `DB3` | `2,4,1` · `F1,3` · `B1,4` · `4,2,3` · `F2,2` · `1,4,1` |
-| Black | Void seal `BF1` · Charged void `DB1` · Time bend `DD4` | `1,2,4` · `B2,3` · `F2,1,2` · `3,4` · `B1,1` · `2,3,4` |
-| White | Low light `BF4` · Light drop `DB2` · Triple ray `BF1` | `1,1,3` · `F1,2` · `B1,3` · `2,4,4` · `F3,2` · `4,1` |
-| Purple | Amplify `BF1` · Overdrive `DD3` · Psychic roll `BF4` | `1,3` · `2,1,2` · `4,4` · `F1,4` · `B1,3,4` · `F2,3` |
-| Yellow | Lightning tether `BF1` · Reflect `DB2` · Rising current `DF4` | `1,1,4` · `F1,2,3` · `B1,1,2` · `F3,4` · `2,3` · `3,1` |
-| Orange | Scatter shot `BF1` · Blast jump `DD3` · Harpoon / pull `FB1` | `2,2,3` · `F2,4` · `B2,1` · `3,2` · `1,4,3` · `F1,4,2` |
-| Gray | Gale `BF1` · Orbit hammer `DF2` · Stone peak `DB4` | `2,4,3` · `F2,1` · `B2,1,4` · `3,3` · `F1,1,2` · `1,2` |
-| Brown | Earth shift `BF3` · Stone skin `DD2` · Mimic `BF1` | `1,2,1` · `B1,4,3` · `F3,3,2` · `4,2` · `F2,3,3` · `2,4` |
-| Pink | Eight points `BF1` · Counter `DB2` · Mark / return `DD4` | `1,4,2` · `2,1,3` · `F1,1,3` · `B1,2` · `4,1,4` · `F2,4,1` |
-| Transparent | Burrow `DF3` · Ground pound `DD2` · Weaken `BF1` | `B2,1,2` · `F1,4,4` · `1,3,2` · `F3,1,4` · `2,3,3` · `B1,2,4` |
-| Monochrome | Tracking missile `BF1` · Null wave `DB4` · Long throw `DF2` | `F2,2,3` · `3,1,4` · `B2,4,3` · `1,1,1` · `2,1` · `4,2,1` |
-| Rainbow | Prism turret `BF1` · Call ally `DD2` · Prism grenade `DB3` | `1,3,3` · `F3,4,2` · `B1,1,3` · `4,1,3` · `2,2,4` · `F1,3,4` |
+| Red | Fireball `BF2` · Blazing dash `BF4` · Flame halo `DB1` | `1,1,2` · `F3,3` · `F2,F1` · `2,1,4` · `B1,2,3` · `B2,4` · `3,1,2` · `3,3,3` · `1,2,3,4` |
+| Blue | Ice ball `BF2` · Glacial orb `DF2` · Snowflake `DB1` | `1,2,3` · `F1,1,4` · `B2,2` · `4,3` · `F3,1` · `2,2` |
+| Green | Poison drain `BF2` · Regenerate `DD2` · Toxic arc `DB1` | `2,4,1` · `F1,3` · `B1,4` · `4,2,3` · `F2,2` · `1,4,1` |
+| Black | Void seal `BF2` · Charged void `DB1` · Time bend `DD4` | `1,2,4` · `B2,3` · `F2,1,2` · `3,4` · `B1,1` · `2,3,4` |
+| White | Low light `BF4` · Light drop `DB1` · Triple ray `BF2` | `1,1,3` · `F1,2` · `B1,3` · `2,4,4` · `F3,2` · `4,1` |
+| Purple | Amplify `BF2` · Overdrive `DD3` · Psychic roll `BF4` | `1,3` · `2,1,2` · `4,4` · `F1,4` · `B1,3,4` · `F2,3` |
+| Yellow | Lightning tether `BF2` · Reflect `DB2` · Rising current `DF4` | `1,1,4` · `F1,2,3` · `B1,1,2` · `F3,4` · `2,3` · `3,1` |
+| Orange | Scatter shot `BF2` · Blast jump `DD2` · Harpoon / pull `FB1` | `2,2,3` · `F2,4` · `B2,1` · `3,2` · `1,4,3` · `F1,4,2` |
+| Gray | Gale `BF2` · Orbit hammer `DF2` · Stone peak `DB4` | `2,4,3` · `F2,1` · `B2,1,4` · `3,3` · `F1,1,2` · `1,2` |
+| Brown | Earth shift `BF3` · Stone skin `DD2` · Mimic `BF2` | `1,2,1` · `B1,4,3` · `F3,3,2` · `4,2` · `F2,3,3` · `2,4` |
+| Pink | Eight points `BF2` · Counter `DB2` · Mark / return `DD4` | `1,4,2` · `2,1,3` · `F1,1,3` · `B1,2` · `4,1,4` · `F2,4,1` |
+| Transparent | Burrow `DF1` · Ground pound `DD2` · Weaken `BF2` | `B2,1,2` · `F1,4,4` · `1,3,2` · `F3,1,4` · `2,3,3` · `B1,2,4` |
+| Monochrome | Tracking missile `BF2` · Null wave `DB4` · Long throw `DF2` | `F2,2,3` · `3,1,4` · `B2,4,3` · `1,1,1` · `2,1` · `4,2,1` |
+| Rainbow | Prism turret `BF2` · Call ally `DD2` · Prism grenade `DB1` | `1,3,3` · `F3,4,2` · `B1,1,3` · `4,1,3` · `2,2,4` · `F1,3,4` |
 
-Hold the last attack button of Black's DB1 to build damage indefinitely. Walk at 40% speed or jump while charging and release to fire the number shown. Hold Yellow's BF1 to delay the yellow shot, or hold DB2 to keep Reflect active. Green's DD2 restores one HP after two seconds and one every 20 frames thereafter until released or full. Hold Transparent's DF3 to extend the burrow. After Orange connects with FB1, repeat FB1 to pull and stun for 120 frames. The pull bypasses the cooldown and leaves the original shot timer running. Pink places a marker and repeats DD4 after it arms to return and burst. Brown takes a copied form with five points of temporary protection. Rainbow can summon one independent 15-HP ally. Summons do not count toward a team's survival. Monochrome and Rainbow retain 120 and 150 HP and enhanced normal damage. The mirrored palette, gradients and translucency remain distinct.
+Hold the last attack button of Black's DB1 to build damage indefinitely. Walk at 40% speed or jump while charging and release to fire the number shown. Hold Yellow's BF2 to delay the yellow shot, or hold DB2 to keep Reflect active. Green's DD2 restores one HP after two seconds and one every 20 frames thereafter until released or full. Hold Transparent's DF1 to extend the burrow. Orange fires four pellets per shot for 5 damage each before status modifiers. Scatter shot starts in 14 frames and Blast jump in 11. After Orange connects with FB1, repeat FB1 to pull and stun for 120 frames. The pull bypasses the cooldown and leaves the original shot timer running. Pink places a marker and repeats DD4 after it arms to return and burst. Brown takes a copied form with five points of temporary protection. Rainbow can summon one independent 15-HP ally. Summons do not count toward a team's survival. Monochrome and Rainbow retain 120 and 150 HP and enhanced normal damage. The mirrored palette, gradients and translucency remain distinct.
 
 ### Balance choices
 
