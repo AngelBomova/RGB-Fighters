@@ -71,6 +71,11 @@ const normals = {
 // Follow-ups are separate moves. gap is extra recovery before the next link.
 // A strong hit confirm can replace a cancelable follow-up with a special.
 const links = {
+  burst: move('Flare burst','wheel','Mid',9,12,3,21,5,-10,83,95,roll),
+  volley: move('Rose volley','wheel','Mid',7,10,3,17,4,-7,84,54,roll),
+  drop: move('Sun drop','hammer','Overhead',6,13,3,18,4,-8,81,5,cancel),
+  slice: move('Sun cut','straight','Mid',5,9,3,15,4,-4,78,6,cancel),
+  split: move('Sunset heel','axe','Overhead',7,15,3,19,4,-9,83,40,down),
   snap: move('Snap kick','kick','Mid',6,9,3,14,6,-5,76,9,cancel),
   flare: move('Rose flare','highKick','Mid',7,9,3,15,5,-4,80,10,cancel),
   bloom: move('Late bloom','wheel','Mid',8,11,3,16,7,4,82,22,{gap:7}),
@@ -107,11 +112,12 @@ const routes = {
   black: ['1 2:body 4:reap','1 2:body 2:smash','B2 3:lift','F2 1:tap 2:crush','3 4:sting','B1 1:shove','2 3:body 4:drive'],
   white: ['1 1:tap 3:arc','F1 2:hook','B1 3:lift','2 4:sting 4:reap','2 4:sting 2:smash','F3 2:crush','4 1:shove'],
   purple: ['1 3:lift','2 1:tap 2:body','4 4:cart','F1 4:sting','B1 3:body 4:arc','F2 3:thrust'],
-  yellow: ['1 1:tap 4:sting','F1 2:body 3:lift','B1 1:tap 2:shove','F3 4:reap','2 3:heel','3 1:blast'],
+  yellow: ['1 1:tap 2:blast','B1 4:sting 1:shove','B1 4:sting 3:split','2 1:body 2:rise','2 1:body 2+4:burst',
+    'F3 2:slice','F3 4:thrust','F4 2:drop 3:drive'],
   orange: ['2 2:body 3:drive','F2 4:reap','B2 1:hook','3 2:crush','1 4:sting 3:lift','F1 4:sting 2:shove'],
   gray: ['2 4:body 3:flip','F2 1:shove','B2 1:body 4:reap','3 3:heel','F1 1:body 2:crush','1 2:blast'],
   brown: ['1 2:body 1:hook','B1 4:sting 3:lift','F3 3:body 2:shove','4 2:reap','F2 3:body 3:heel','2 4:reap'],
-  pink: ['1 2:body 3:flash','B1 2:body 4:flare','F4 3:snap U3:bloom','F3 3:ripple 3:ripple 3:ascent','4 1:tap 4:reap','4 1:tap 2:smash','F2 4:sting 1:shove'],
+  pink: ['1 2:body 3:flash','B1 2:body 4:flare','F4 3:snap U3:bloom','F3 3:ripple 3:ripple 3:ascent','4 4:ripple 4:ripple 4:volley','4 1:tap 4:reap','4 1:tap 2:smash','F2 4:sting 1:shove'],
   transparent: ['B2 1:body 2:crush','F1 4:sting 4:reap','1 3:body 2:rise','F3 1:body 4:sting','2 3:body 3:drive','B1 2:body 4:drive'],
   monochrome: ['F2 2:body 3:lift','3 1:body 4:reap','B2 4:sting 3:drive','1 1:tap 1:crush','2 1:shove','4 2:body 1:blast'],
   rainbow: ['1 3:body 3:cart','F3 4:sting 2:shove','B1 1:tap 3:flip','4 1:hook 3:arc','2 2:body 4:reap','2 2:body 2:smash','F1 3:body 4:thrust'],
@@ -119,6 +125,10 @@ const routes = {
 
 function special(command, id, name, type, damage, startup, active, recovery, cooldown, options = {}) {
   const { pose = 'cast', hitstun = 16, blockstun = 10, range = 900, push = 12 } = options
+  // Projectile casts benefit most. Keep startup separate from held charge and recovery.
+  const projectile = options.speed || options.pellets || ['greenarc','blackball','chargeball','whitedrop',
+    'yellowwave','graypeak','pinkplus','rainbowgrenade'].includes(id)
+  startup = Math.max(5,Math.round(startup*(projectile ? .72 : .86)))
   const tail = options.travel ? recovery : active - 1 + recovery
   return move(name,pose,type,damage,startup,active,recovery,hitstun-tail,blockstun-tail,range,push,
     { command, id, cooldown, special:true, ...options })
@@ -166,7 +176,7 @@ const specials = {
     special('FB1','orangeharpoon','Harpoon / pull','Mid',2,14,1,18,180,{speed:14,radius:7,push:0,hitstun:6}),
   ],
   gray: [
-    special('BF2','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:185,fullPush:true}),
+    special('BF2','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:224,fullPush:true}),
     special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{invincible:true,pose:'wheel',range:112,push:22}),
     special('DB4','graypeak','Stone peak','Low',6,19,1,19,120,{range:64,hitstun:60}),
   ],
@@ -178,7 +188,7 @@ const specials = {
   pink: [
     special('BF2','pinkplus','Eight points','High',4,17,1,22,120),
     special('DB2','parry','Counter','Counter',7,7,30,16,60,{pose:'guard',launch:25,range:0}),
-    special('DD4','pinkteleport','Mark / return','Unblockable',4,30,1,18,300,{range:72,launch:25}),
+    special('DD4','pinkteleport','Mark / return','Unblockable',4,30,1,18,300,{range:106,launch:25}),
   ],
   transparent: [
     special('DF1','transparentrise','Burrow','Unblockable',12,28,5,22,480,{pose:'upper',range:48,launch:25,hold:153}),
@@ -206,6 +216,31 @@ export const books = Object.fromEntries(roster.map(color => {
     base.F4=scale(move('Pulse kick','kick','Mid',4,9,3,14,5,-5,72,3,cancel),'F4')
     base.B1=scale(move('Reverse palm','backhand','Mid',4,10,3,14,5,-3,65,3,cancel),'B1')
     base.F3=scale(move('Ribbon kick','highKick','High',5,12,3,15,5,-6,73,2,cancel),'F3')
+  }
+  if (color==='pink' || color==='yellow') {
+    const pink=color==='pink'
+    const kit={
+      1:move(pink?'Petal jab':'Spark jab','jab','High',3,7,2,10,5,-2,60,3,cancel),
+      2:move(pink?'Palm cross':'Sun strike','cross','High',5,10,3,14,5,-3,67,4,cancel),
+      3:move(pink?'Silk heel':'Arc heel','highKick','High',6,12,3,14,5,-4,75,5,cancel),
+      4:move(pink?'Tempo kick':'Flash kick','kick','High',5,11,3,14,5,-4,73,2,cancel),
+      B2:pink?move('Petal reach','straight','Mid',6,14,3,17,5,-6,81,6,cancel):
+        move('Solar rise','upper','Mid',8,16,4,20,5,-10,79,14,{launch:25}),
+      D1:move(pink?'Quick palm':'Quick jab','cross','Mid',2,6,2,10,10,-5,57,4),
+      D2:move(pink?'Rose upper':'Sunburst','upper','High',12,12,5,18,9,-16,61,12,{launch:25}),
+      D3:move(pink?'Toe tap':'Shin tap','lowKick','Low',3,8,2,12,4,-4,57,5,cancel),
+      D4:move(pink?'Sliding heel':'Sand kick','lowKick','Low',4,10,3,15,3,-5,74,8),
+      B4:move(pink?'Rose sweep':'Sand sweep','sweep','Low',8,pink?14:16,4,21,6,-12,82,15,down),
+      B3:pink?move('Rose step','lowKick','Low',5,13,3,15,4,-5,70,4,cancel):
+        move('Solar flip','cartwheel','Overhead',9,22,5,22,6,-12,81,32,down),
+      F2:move(pink?'Falling palm':'Sunfall','hammer','Overhead',8,20,3,21,5,-9,75,18,down),
+    }
+    if (!pink) {
+      kit.B1=move('Amber reach','straight','Mid',5,12,3,14,5,-4,80,3,cancel)
+      kit.F3=move('Spark knee','knee','Mid',5,13,3,14,6,-2,72,3,cancel)
+      kit.F4=move('Trip wire','lowKick','Low',4,16,3,15,4,-6,76,4,cancel)
+    }
+    for (const [key,m] of Object.entries(kit)) base[key]=scale(m,key)
   }
   const strings = routes[color].map(route => {
     const [first,...rest] = route.split(' ')

@@ -24,6 +24,10 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
   for(const username of ['Quartz','Cobalt']) {
     const data=await (await post('auth/register',{username,password:randomUUID()})).json()
     assert.ok(data.token,JSON.stringify(data))
+    const locked=await fetch(base+'/api/achievements/outfit',{method:'POST',
+      headers:{Authorization:'Bearer '+data.token,'Content-Type':'application/json'},
+      body:JSON.stringify({color:'red',outfit:{Hats:'crown',Shoes:'sneakers'}})})
+    assert.equal(locked.status,403)
     accounts.push(data)
     const s=io(base,{auth:{token:data.token},transports:['websocket']})
     sockets.push(s)
@@ -122,6 +126,13 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
     for (const [username,character] of pair) {
       const data=await (await post('auth/register',{username,password:randomUUID()})).json()
       assert.ok(data.token,username)
+      const headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
+      const outfit={Hats:'crown',Shirts:'hoodie',Pants:'shorts',Shoes:'sneakers'}
+      const color=pair.find(entry=>entry[0]===username)[2]
+      const saved=await fetch(base+'/api/achievements/outfit',{method:'POST',headers,body:JSON.stringify({color,outfit})})
+      assert.equal(saved.status,200)
+      const inventory=await (await fetch(base+'/api/achievements',{headers})).json()
+      assert.deepEqual(inventory.outfits[color],outfit)
       if (['Transparent','Monochrome','Rainbow'].includes(username)) {
         const response=await fetch(base+'/api/achievements',{headers:{Authorization:'Bearer '+data.token}})
         const {achievements}=await response.json()
@@ -140,6 +151,7 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
         s.emit('map:selected',{matchId,stage:'recursion'})
       })
     }
+    const states=clients.map(s=>once(s,'state:sync',{signal:AbortSignal.timeout(8000)}))
     const starts=clients.map(s=>once(s,'match:start',{signal:AbortSignal.timeout(8000)}))
     clients[0].emit('queue:join',{})
     await delay(40)
@@ -151,6 +163,8 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
         assert.equal(match[slot+'Char'],expected,name)
       }
     }
+    for (const [{state}] of await Promise.all(states))
+      for (const f of state.fighters) assert.equal(f.outfit.Hats,'crown')
     for (const s of clients) s.disconnect()
   }
 })

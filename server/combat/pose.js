@@ -174,7 +174,7 @@ export function pose(p,tick) {
       const step=Math.max(0,-side*sway)
       return [side*(16+10*step),-21*step]
     })
-  } else if (p.victory) {
+  } else if (p.victory && !a) {
     const t=smooth(p.victory/28)
     pelvis=[0,-36]
     if (isBoss(p.color)) {
@@ -198,7 +198,7 @@ export function pose(p,tick) {
       fists=[[-22,-42],[16,-38]]
       feet[1]=[26,-burst*13]
     }
-  } else if (p.down || p.defeat) {
+  } else if (p.down || (p.defeat && !p.juggle)) {
     const age=p.defeat ? p.defeat : knockdownFrames-p.down
     const impact=p.downKind==='landing' ? 1 : smooth(age/12)
     angle=-Math.PI*.5*impact*(p.defeat?1:smooth(p.down/14))
@@ -211,7 +211,7 @@ export function pose(p,tick) {
     if (p.juggle) feet=[[-14,-8],[24,-2]]
   }
   const head=[shoulder[0]+3,shoulder[1]-12]
-  if (p.victory && isBoss(p.color)) {
+  if (p.victory && !a && isBoss(p.color)) {
     head[0]=shoulder[0]*1.5
     head[1]=shoulder[1]+(shoulder[1]+36)*.5
   }
@@ -221,7 +221,7 @@ export function pose(p,tick) {
   }
   const arms=fists.map((end,i)=>{
     const start=i?shoulder:[shoulder[0]-7,shoulder[1]+2]
-    if (p.victory && !isBoss(p.color)) {
+    if (p.victory && !a && !isBoss(p.color)) {
       const t=smooth(p.victory/28),dir=i?1:-1
       return [[dir*6,shoulder[1]],[dir*(19+11*t),-49-12*t],end].map(world)
     }

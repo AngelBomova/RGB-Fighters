@@ -54,7 +54,7 @@ export function cast(g,p,spawn) {
     }
     case 'pinkteleport':
       if (!p.marker) {
-        p.marker={x:p.x,y:p.y}
+        p.marker={x:p.x,y:p.y,facing:p.facing}
         p.cooldowns[id]=180
       } else {
         p.x=p.marker.x
@@ -62,6 +62,7 @@ export function cast(g,p,spawn) {
         p.marker=null
         p.vy=0
         a.explode=true
+        g.effects.push({x:p.x,y:p.y-36,life:14,blast:true,radius:m.range,color:'#f9a8d4'})
       }
       break
     case 'transparentrise': p.vy=-18; p.grounded=false; break
@@ -93,7 +94,7 @@ export function cast(g,p,spawn) {
       break
     case 'whitedrop': shoot(g,p,m,{x:target.x,y:-36,vx:0,vy:13,radius:12}); break
     case 'yellowwave': shoot(g,p,m,{x:target.x,y:g.ground+22,vx:0,vy:-3.25,radius:29,width:60,height:60}); break
-    case 'graypeak': shoot(g,p,m,{x:clampX(p.x+p.facing*m.range)-30,y:p.y-100,vx:0,width:60,height:100,radius:30,life:120}); break
+    case 'graypeak': shoot(g,p,m,{x:clampX(p.x+p.facing*m.range)-40,y:p.y-132,vx:0,width:80,height:132,radius:40,life:120}); break
     case 'greenarc': shoot(g,p,m,{x:p.x,y:p.y-37,vx:(target.x-p.x)/42,vy:(target.y-p.y)/42-10.32,gravity:.48}); break
     case 'rainbowgrenade': shoot(g,p,m,{vx:p.facing*6.6,vy:-11.5,gravity:.62,radius:20,bounces:0}); break
     case 'fireball': case 'sloworb': case 'iceball': case 'snowflake': case 'whiteball':

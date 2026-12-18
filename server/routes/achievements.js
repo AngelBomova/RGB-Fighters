@@ -1,4 +1,6 @@
 import { selectionColors, allRegularColors, forcedColor } from '../combat/access.js';
+import { allowedOutfit } from '../combat/cosmetics.js';
+import { roster } from '../combat/moves.js';
 import express from 'express';
 import pool from '../db.js';
 import { verifyToken } from '../middleware/auth.js';
@@ -35,10 +37,44 @@ router.get('/', verifyToken, async (req, res) => {
       ...result.rows.map((row) => row.achievement_key),
       ...defaultAchievementsForUsername(username),
     ]);
-    res.json({ achievements: [...merged].sort() });
+    const outfits = await loadOutfits(req.userId,username,[...merged]);
+    res.json({ achievements: [...merged].sort(), outfits });
   } catch (err) {
     console.error('Achievements fetch error:', err);
     res.status(500).json({ error: 'Server error' });
+  }
+});
+
+async function loadOutfits(userId,username,keys) {
+  const {rows}=await pool.query('SELECT color, outfit FROM outfits WHERE user_id = $1',[userId]);
+  return Object.fromEntries(rows.map(row=>[row.color,allowedOutfit(username,keys,JSON.parse(row.outfit))]));
+}
+
+async function inventory(userId) {
+  const {rows}=await pool.query('SELECT achievement_key FROM achievements WHERE user_id = $1',[userId]);
+  return rows.map(row=>row.achievement_key);
+}
+
+export async function equipped(userId,username,color) {
+  const outfits=await loadOutfits(userId,username,await inventory(userId));
+  return outfits[color];
+}
+
+router.post('/outfit',verifyToken,async (req,res)=>{
+  try {
+    const {color,outfit}=req.body || {};
+    if (!roster.includes(color) || !outfit || typeof outfit!=='object' || Array.isArray(outfit))
+      return res.status(400).json({error:'Invalid outfit'});
+    const {rows}=await pool.query('SELECT username FROM users WHERE id = $1',[req.userId]);
+    const clean=allowedOutfit(rows[0].username,await inventory(req.userId),outfit);
+    if (Object.keys(clean).length!==Object.keys(outfit).length)
+      return res.status(403).json({error:'Item locked'});
+    await pool.query('INSERT INTO outfits (user_id,color,outfit) VALUES ($1,$2,$3) ON CONFLICT (user_id,color) DO UPDATE SET outfit = excluded.outfit',
+      [req.userId,color,JSON.stringify(clean)]);
+    res.json({outfit:clean});
+  } catch (err) {
+    console.error('Outfit save failed',err);
+    res.status(500).json({error:'Could not save outfit'});
   }
 });
 

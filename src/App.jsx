@@ -2,8 +2,9 @@ import { selectionColors, allRegularColors, forcedColor as getLockedSecretColor 
 import { useArena } from './useArena';
 import { createMatch } from '../server/combat/match.js';
 import { drawChampion } from './render';
+import Customize from './Customize';
 import MoveList from './MoveList';
-import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandText, migrate, upgradeController } from './bindings';
+import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandText, localSlot, visiblePins, migrate, upgradeController } from './bindings';
 import homepageUrl from "./assets/homepage.png";
 import rgbLogoUrl from "./assets/RGBlogo.png";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -29,10 +30,10 @@ const ONLINE_STAGE_CHOICES = [
   { key: "bottom", name: "Bottom" },
 ];
 
-function LadderChampion({color}) {
+function LadderChampion({color,outfit}) {
   const canvas=useRef(null);
   useEffect(()=>{
-    const [winner]=createMatch({humans:[{slot:"p1",team:1,color}],ai:[]}).fighters;
+    const [winner]=createMatch({humans:[{slot:"p1",team:1,color,outfit}],ai:[]}).fighters;
     let frame;
     const animate=now=>{
       drawChampion(canvas.current,winner,now*.06);
@@ -40,7 +41,7 @@ function LadderChampion({color}) {
     };
     frame=requestAnimationFrame(animate);
     return ()=>cancelAnimationFrame(frame);
-  },[color]);
+  },[color,outfit]);
   return <canvas ref={canvas} aria-label={color+" victory dance"} width="512" height="480"
     className="mx-auto" style={{width:"min(260px, 34vh)",height:"auto"}} />;
 }
@@ -54,6 +55,8 @@ function FighterGame() {
   const menuStepRef = useRef(menuStep);
 
   const [user, setUser] = useState(null);
+  const [wardrobe,setWardrobe] = useState({});
+
   const [achievements, setAchievements] = useState([]);
   const [userRank, setUserRank] = useState(null);
   const [token, setToken] = useState(() => {
@@ -63,6 +66,7 @@ function FighterGame() {
       return null;
     }
   });
+  const outfits=token && wardrobe.token===token ? wardrobe.outfits : {};
   const [passwordResetOpen, setPasswordResetOpen] = useState(false);
   const [friendsData, setFriendsData] = useState({
     incoming: [],
@@ -98,6 +102,7 @@ function FighterGame() {
     let mounted = true;
     api.getAchievements(token).then((data) => {
       if (!mounted) return;
+      setWardrobe({token,outfits:data.outfits || {}});
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {
       if (mounted) setAchievements([]);
@@ -109,6 +114,7 @@ function FighterGame() {
     const authToken = token || (typeof localStorage !== "undefined" ? localStorage.getItem("rgb_token") : null);
     if (!authToken) return;
     api.getAchievements(authToken).then((data) => {
+      setWardrobe({token:authToken,outfits:data.outfits || {}});
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {});
   };
@@ -150,6 +156,7 @@ function FighterGame() {
   const deviceRef = useRef("keyboard");
   const trainingRef = useRef({guard:"off", boxes:false, frames:false});
   const [training, setTraining] = useState(trainingRef.current);
+  const [moveSlot,setMoveSlot] = useState("p1");
   const [pins,setPins] = useState([]);
   const [pinDevice,setPinDevice] = useState("keyboard");
   const [restart, setRestart] = useState(0);
@@ -959,7 +966,7 @@ const toggleFullscreen = async () => {
     };
   }, []);
 
-  const primeNewRound = () => { setPins([]); setRestart(n => n+1); };
+  const primeNewRound = () => { setMoveSlot("p1"); setPins([]); setRestart(n => n+1); };
   useEffect(() => {
     menuStepRef.current = menuStep;
   }, [menuStep]);
@@ -1394,7 +1401,7 @@ const toggleFullscreen = async () => {
     p1BindsRef,p2BindsRef,p1ControllerBindsRef,practiceRefreshRef,fightersRef,
     inputRef,socketRef,listeningForRef,
   }, {
-    playSfx, openSettings:toggleMatchSettings, setPinDevice,
+    outfits, playSfx, openSettings:toggleMatchSettings, setPinDevice,
     display: state => {
       const over = state.phase === "over";
       setFatalScene(!!state.fatal);
@@ -1508,7 +1515,7 @@ const toggleFullscreen = async () => {
   const MovesModal = () => {
     if (!settingsOpen || settingsTab !== "moves") return null;
     const match = onlineMatchRef.current;
-    const slot = match?.slot || (match?.side==="right"?"p2":"p1");
+    const slot = localSlot(match);
     const players = fightersRef.current.filter(f => match ? f.id===slot : f.human);
     const device = deviceRef.current;
 
@@ -1521,7 +1528,8 @@ const toggleFullscreen = async () => {
             <button className="rounded-xl px-4 py-2 border hover:bg-gray-50" onClick={() => setSettingsOpen(false)}>Close</button>
           </div>
           {players.length>0 && <MoveList
-            players={players} device={device} pins={pins} setPins={setPins}
+            players={players} device={device} pins={visiblePins(pins,match)} setPins={setPins}
+            selectedSlot={match ? slot : moveSlot} onSelect={setMoveSlot}
             bindings={[device==="keyboard" ? p1Binds : p1ControllerBinds, p2Binds]}
             training={mode==="practice" && training}
             onTrain={changes => {
@@ -2261,6 +2269,11 @@ const toggleFullscreen = async () => {
     );
   }
 
+  if (mode === "customize") return Layout({children:
+    <Customize username={user?.username} token={token} achievements={achievements} outfits={outfits}
+      onSave={(color,outfit)=>setWardrobe({token,outfits:{...outfits,[color]:outfit}})} onExit={goHome}/>
+  });
+
   if (mode === "home") {
     return (
       <Layout>
@@ -2282,6 +2295,7 @@ const toggleFullscreen = async () => {
               { key: "online", title: "1v1 Online", desc: "Play against real players online" },
               // { key: "online2v2", title: "2v2 Online", desc: "Invite a friend and queue as a team" },
                 //  { key: "friends", title: "Friends List", desc: "Requests, friends, and private invites" },
+              { key: "customize", title: "Customize" },
               { key: "achievements", title: "Achievements", desc: "Collect them all" },
             ].map((m) => {
               const disabled = false;
@@ -2325,7 +2339,7 @@ const toggleFullscreen = async () => {
             </div>
           ) : (
             <div className="space-y-6">
-              <Login onLogin={(u, t) => { setUser(u); setToken(t); refreshAchievements(); }} />
+              <Login onLogin={(u, t) => { setUser(u); setToken(t); }} />
               <button onClick={goHome} className="bg-gray-200 text-gray-900 rounded-2xl px-6 py-3">Return Home</button>
             </div>
           )}
@@ -3004,25 +3018,28 @@ const toggleFullscreen = async () => {
       ? mode === "online" ? onlinePlayerNames.p2 || "Player 2" : "Team 2"
       : "";
     const showOverlay = gameOver;
+    const pinMatch=onlineMatchRef.current;
+    const hudPins=visiblePins(pins,pinMatch);
 
     return (
       <div className="fixed inset-0 overflow-hidden" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif' }}>
         <canvas ref={canvasRef} className="absolute inset-0" />
 
         {!fatalScene && <GlobalSettingsButton />}
-        {!fatalScene && !gameOver && [1,2].map(team=>pins.some(pin=>pin.team===team) && <aside key={team} aria-label={`Team ${team} pinned moves`}
+        {!fatalScene && !gameOver && [1,2].map(team=>hudPins.some(pin=>pin.team===team) && <aside key={team} aria-label={`Team ${team} pinned moves`}
           className="absolute pointer-events-none text-white space-y-1" style={{
             // The arena is 900 x 500, centered and scaled to fit the viewport.
-            [team===1?"left":"right"]:"calc(50% - min(21.45vw, 38.61vh))",
+            [team===1?"left":"right"]:"calc(50% - min(21.55vw, 38.79vh))",
             top:training.frames && mode==="practice" ? "calc(50% - min(19vw, 34.2vh))" : "calc(50% - min(26.22vw, 47.2vh))",
             width:mode==="practice" ? "min(32vw, 57.6vh)" : "min(16.5vw, 29.7vh)",
-            fontSize:"clamp(14px, min(1.32vw, 2.38vh), 26px)",lineHeight:1.16
+            fontSize:"clamp(10px, min(1.27vw, 2.29vh), 26px)",lineHeight:1.16
           }}>
-          {pins.filter(pin=>pin.team===team).map(({id,index,color,name,command})=>{
+          {hudPins.filter(pin=>pin.team===team).sort((a,b)=>a.slot.localeCompare(b.slot)).map(({id,slot,color,name,command})=>{
+            const index=!pinMatch && slot==="p2"?1:0;
             const pad=index===0 && pinDevice!=="keyboard";
             const binds=index===1?p2Binds:pad?p1ControllerBinds:p1Binds;
-            return <div key={id} style={{marginLeft:team===2?"auto":0}} className="bg-slate-950/90 rounded-md px-2 py-1 w-fit max-w-full">
-              <b className="capitalize">{color} &middot; {name}</b>
+            return <div key={id} style={{marginLeft:team===2?"auto":0, textAlign:team===2?"right":"left"}} className="bg-slate-950/90 rounded-md px-2 py-1 w-fit max-w-full">
+              <b className="capitalize">{mode==="coop" && "P"+(index+1)+" "}{color} &middot; {name}</b>
               <div className="text-sky-200 font-medium">{commandText(command,binds,pad?pinDevice:"keyboard")}</div>
             </div>
           })}
@@ -3123,7 +3140,7 @@ const toggleFullscreen = async () => {
           {ladderWin ? (
             <>
               <p className="text-lg font-light text-gray-600">You are the Ultimate RGB Fighter!</p>
-              <LadderChampion color={offlineColor} />
+              <LadderChampion outfit={outfits[offlineColor]} color={offlineColor} />
               <div className="flex flex-wrap gap-3 justify-center">
               <button onClick={goHome} className="rounded-2xl px-6 py-3 border border-gray-300 hover:bg-gray-50">Return to Home</button>
               <button

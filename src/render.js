@@ -27,6 +27,80 @@ function paint(ctx,p,x,y,w,h) {
   return gradient
 }
 
+// All clothing follows the final world-space joints. Collision uses pose alone.
+function dress(ctx,p,{legs,arms,spine},color,tick) {
+  const {Hats,Shirts,Pants,Shoes}=p.outfit
+  const ink='#0f172a',trim=p.color==='white'?'#64748b':'#fff'
+  const [hip,neck,head]=spine
+  const band=(points,width,fill=color)=>{
+    line(ctx,points,ink,width+2.6)
+    line(ctx,points,fill,width)
+  }
+  const between=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
+  if (Pants) for (const [start,knee] of legs) {
+    band([start,between(start,knee,.72)],15)
+    line(ctx,[between(start,knee,.3),between(start,knee,.72)],trim,2)
+  }
+  if (Shoes) for (const [,knee,[x,y]] of legs) {
+    ctx.save()
+    ctx.translate(x,y)
+    if (!p.grounded || y<p.y-6) ctx.rotate(Math.atan2(knee[0]-x,y-knee[1]))
+    ctx.scale(p.facing,1)
+    band([[-1,-4],[-1,0],[8,1]],10)
+    line(ctx,[[-6,4],[12,4]],'#fff',3)
+    line(ctx,[[2,-4],[4,-2]],trim,2)
+    ctx.restore()
+  }
+  if (Shirts) {
+    for (const [start,elbow,wrist] of arms) band([start,elbow,between(elbow,wrist,.63)],12)
+    band([between(hip,neck,.18),between(hip,neck,.82)],21)
+    line(ctx,[between(hip,neck,.12),between(hip,neck,.85)],'#0002',19)
+    const [x,y]=neck,d=p.facing
+    band([[x-4*d,y-2],[x-16*d,y+5],[x-17*d,y+11]],10)
+    for (const i of [0,5]) line(ctx,[[x+i*d,y+3],[x+(i+1)*d,y+11]],trim,1.6)
+    line(ctx,[[hip[0]-5,hip[1]-3],[hip[0]-3,hip[1]-7],[hip[0]+4,hip[1]-7],[hip[0]+6,hip[1]-3]],trim,1.3)
+  }
+  if (!Hats) return
+  ctx.save()
+  ctx.translate(...head)
+  ctx.rotate(Math.atan2(head[0]-neck[0],neck[1]-head[1])-p.facing*.24)
+  ctx.scale(p.facing,1)
+  if (Hats==='headband') {
+    band([[-10,-6],[-22,-9+Math.sin(tick*.12)*2]],3)
+    band([[-10,-6],[-19,1]],3)
+    band([[-10,-6],[10,-6]],4)
+    line(ctx,[[-8,-7],[7,-7]],trim,1)
+  } else if (Hats==='santa') {
+    ctx.beginPath()
+    ctx.moveTo(-11,-8)
+    ctx.quadraticCurveTo(-6,-30,-21,-11)
+    ctx.quadraticCurveTo(-4,-43,11,-8)
+    ctx.closePath()
+    ctx.lineWidth=2;ctx.strokeStyle=ink;ctx.stroke()
+    ctx.fillStyle=color;ctx.fill()
+    band([[-11,-8],[10,-8]],5,'white')
+    circle(ctx,-20,-11,5,ink);circle(ctx,-20,-11,4,'white')
+  } else if (Hats==='crown') {
+    const gradient=ctx.createLinearGradient(-14,0,14,0)
+    for (let i=0;i<=6;i++) gradient.addColorStop(i/6,'hsl('+(tick*3+i*60)+' 96% 58%)')
+    ctx.beginPath()
+    ctx.moveTo(-10,-7)
+    for (const pt of [[-14,-22],[-6,-15],[0,-26],[6,-15],[14,-22],[10,-7]]) ctx.lineTo(...pt)
+    ctx.closePath()
+    ctx.fillStyle=gradient;ctx.fill()
+    ctx.lineWidth=2;ctx.strokeStyle=ink;ctx.stroke()
+    line(ctx,[[-8,-10],[8,-10]],'#fff',1.5)
+  }
+  ctx.restore()
+}
+
+export function drawPreview(canvas,p,tick) {
+  const ctx=canvas.getContext('2d')
+  ctx.setTransform(4,0,0,4,0,0)
+  ctx.clearRect(0,0,128,140)
+  fighter(ctx,{clock:tick},{...p,x:60,y:123})
+}
+
 function fighter(ctx,g,p,debug) {
   const {arms,legs,spine,strike,hurt}=pose(p,g.clock)
   const m=p.action?.move, id=m?.id
@@ -35,7 +109,18 @@ function fighter(ctx,g,p,debug) {
   ctx.save()
   ctx.lineCap='round'
   ctx.lineJoin='round'
-  if (p.marker) circle(ctx,p.marker.x,p.marker.y-6,13,'#f472b6',3)
+  if (p.marker) {
+    const ghost=pose({...p.marker,grounded:true,status:{}},g.clock)
+    ctx.save()
+    ctx.globalAlpha=.6
+    for (const limb of [...ghost.legs,ghost.spine,...ghost.arms]) {
+      line(ctx,limb,'#f9a8d4',12)
+      line(ctx,limb,'#831843',8)
+    }
+    circle(ctx,...ghost.spine[2],11,'#831843')
+    circle(ctx,...ghost.spine[2],11,'#f9a8d4',2)
+    ctx.restore()
+  }
   if (p.tether || p.pull) {
     const t=g.fighters.find(f=>f.id===(p.tether || p.pull))
     if (t) line(ctx,[spine[1],[t.x,t.y-37]],'#f97316',2)
@@ -70,6 +155,7 @@ function fighter(ctx,g,p,debug) {
   circle(ctx,x,y,10.1,color)
   line(ctx,[[x+2*p.facing,y-2],[x+8*p.facing,y]],ink,3.8)
   line(ctx,[[x+3*p.facing,y-2],[x+8*p.facing,y]],'#fff',1.7)
+  if (p.outfit) dress(ctx,p,{legs,arms,spine},color,g.clock)
   const armed=id==='shotgunpellet' || id==='downshot' || id==='orangeharpoon'
   if (armed) {
     const age=p.action.frame-m.startup
@@ -254,7 +340,7 @@ export function render(canvas,g,terrain,image,training) {
     }
   }
   for(const e of g.effects) {
-    if (e.blast) circle(ctx,e.x,e.y,(15-e.life)*5,e.color,4)
+    if (e.blast) circle(ctx,e.x,e.y,e.radius ? e.radius*(1-(e.life-1)/26) : (15-e.life)*5,e.color,4)
     else for(let i=0;i<8;i++) {
       const a=i*.785+e.life*.055
       const at=d=>[e.x+Math.cos(a)*d,e.y+Math.sin(a)*d]
@@ -275,6 +361,11 @@ export function render(canvas,g,terrain,image,training) {
     ctx.fillStyle='#fffffff0';ctx.fillRect(411,18,78,33)
     ctx.fillStyle='#111827';ctx.font='bold 20px Arial'
     ctx.fillText(String(Math.ceil(g.time/60)),450,42)
+  }
+  if (g.secondChance) {
+    ctx.fillStyle='#0f172aeb';ctx.fillRect(310,110,280,54)
+    ctx.fillStyle='#7dd3fc';ctx.font='italic 900 26px Arial'
+    ctx.fillText('SECOND CHANCE',450,146)
   }
   if (training?.frames && g.phase==='fight') {
     const [p,q]=g.fighters,m=p.lastMove

@@ -53,15 +53,24 @@ export function label(key,device) {
   return (device==='ps' && ps[code]) || code.replace('dpad-','').replace('left-stick-','LS ').replace('right-stick-','RS ').toUpperCase()
 }
 
+// The online player uses local controls even when assigned the right slot.
+export function localSlot(match) {
+  return match?.slot || (match?.side==='right'?'p2':'p1')
+}
+
+export function visiblePins(pins,match) {
+  return match ? pins.filter(pin=>pin.slot===localSlot(match)) : pins
+}
+
 export function commandText(command,binds,device) {
   if (command==='breaker') return label(binds.breaker,device)
   const directions={D:'Down',U:'Up',J:'Jump',F:'Forward',B:'Back'}
   const parts=command.split(' ')
-  return parts.map(part=>[...part].map(c=>{
+  return parts.map(part=>[...part.replace('+','')].map(c=>{
     if (directions[c]) return directions[c]
     const action=c==='T'?'throw':'attack'+c
     const name=ACTION_LABELS[action].replace(/^\d . /,'')
     const key=label(binds[action],device)
     return parts.length>1 ? key : name+' ('+key+')'
-  }).join(part.length===2?' + ':' \u203a ')).join(' , ')
+  }).join(part.length===2 || part.includes('+')?' + ':' \u203a ')).join(' , ')
 }

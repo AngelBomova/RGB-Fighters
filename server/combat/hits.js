@@ -19,6 +19,7 @@ export function breaker(g,q) {
   const dir=q.x>=p.x?1:-1
   const gap=Math.max(0,160-Math.abs(q.x-p.x))
   for (const f of [p,q]) {
+    if (f===p && invincible(f)) continue
     interrupt(f)
     f.combo=f.counter=f.pull=f.tether=null
     f.stun=f.blockstun=f.juggle=f.status.freeze=f.down=f.force=f.vy=0
@@ -64,7 +65,10 @@ export function landThrow(g,q) {
   g.sounds.push('hit')
 }
 
-function vulnerable({q,m,reflected}) {
+export const parrying=q=>active(q.action) && q.action.move.id==='parry'
+
+function vulnerable({q,m,reflected,projectile}) {
+  if (!projectile && parrying(q)) return !invincible(q)
   if (m.id==='throw') {
     const ducked=q.ducking && !q.blocking && !q.stun && !q.status.freeze
     if (!q.grounded || q.juggle || ducked) return false
@@ -79,17 +83,16 @@ function vulnerable({q,m,reflected}) {
 export function resolve(g,contacts) {
   const hits=contacts.filter(vulnerable).map(c=>{
     const {q,p,m}=c
-    if (m.id!=='throw' && !c.projectile && active(q.action) && q.action.move.id==='parry' &&
-        (q.ducking? !['High','Overhead'].includes(m.type) : m.type!=='Low')) {
-      if (!invincible(p)) return {p:q,q:p,m:q.action.move,counter:true}
+    if (!c.projectile && parrying(q)) {
+      return invincible(p) ? null : {p:q,q:p,m:q.action.move,counter:true}
     }
     return {...c,blocked:guards(q,m.type)}
-  })
+  }).filter(Boolean)
   for (const {p,q,m,blocked,projectile,counter} of hits) {
     if (q.down || q.protect || q.health<=0 || q.thrown) continue
     if (m.id==='throw' && (!p.action || p.action.contact)) continue
     // Check the live chain here, including earlier contacts on this same tick.
-    const uppercut=m.command==='D1'
+    const uppercut=m.pose==='upper' && !m.special
     const uppercuts=q.combo?.uppercuts || 0
     if (uppercut && uppercuts>=uppercutLimit) continue
     if (p.action && !projectile) {
@@ -109,6 +112,12 @@ export function resolve(g,contacts) {
     }
     if (q.dizzy) {
       q.health=0
+      q.finalHit=true
+      q.grounded=false
+      q.juggle=1
+      q.launchFloor=q.y
+      q.vy=-(m.launch || (power?14:9))
+      impulse(p,q,Math.max(48,m.push))
       g.sounds.push('hit')
       return
     }

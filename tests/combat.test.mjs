@@ -6,6 +6,9 @@ import { stages } from '../server/combat/arena.js'
 import { arenaZoom, render } from '../src/render.js'
 import { forcedColor, selectionColors } from '../server/combat/access.js'
 import { chargeDamage } from '../server/combat/moves.js'
+import { visiblePins } from '../src/bindings.js'
+import { allowedOutfit } from '../server/combat/cosmetics.js'
+import { pose } from '../server/combat/pose.js'
 import { guards, resolve } from '../server/combat/hits.js'
 
 function duel(color='red',distance=43,stage='default') {
@@ -18,6 +21,7 @@ function duel(color='red',distance=43,stage='default') {
 }
 const advance=(g,n)=>{for(let i=0;i<n;i++) step(g)}
 function key(symbol,facing=1) {
+  if (symbol==='2+4') return {attack2:true,attack4:true}
   const input={}
   if (symbol.includes('U')) input.jump=true
   if (symbol.includes('D')) input.duck=true
@@ -163,6 +167,8 @@ test('Checkmate ends on the first hit or timeout and plays a normal victory',()=
       advance(g,move.startup-2)
       assert.equal(g.phase,'checkmate')
       step(g)
+      if (attack==='BF2' && g.shots.length) step(g)
+      assert.ok(q.vy<0 && q.force>0)
     } else {
       advance(g,418)
       assert.equal(g.phase,'checkmate')
@@ -281,15 +287,16 @@ test('exclusive accounts, regular access and guest slots have distinct selection
   }
 })
 
-test('six-frame D2 beats every other attack, new jab range and held directional strings',()=>{
+test('six-frame poke beats every other attack, new jab range and held directional strings',()=>{
   for (const color of roster) {
     const b=books[color]
-    assert.equal(b.normals.D2.startup,6)
+    const poke=b.normals.D1.launch?'D2':'D1'
+    assert.equal(b.normals[poke].startup,6)
     for (const m of [...Object.values(b.normals),...b.specials,...b.strings.flatMap(r=>r.hits)]) {
       assert.ok(Number.isInteger(m.damage))
-      if (m!==b.normals.D2 && m.type!=='Self') assert.ok(m.startup>6)
+      if (m!==b.normals[poke] && !['Self','Counter'].includes(m.type)) assert.ok(m.startup>6)
     }
-    for (const cmd of ['D2','1']) {
+    for (const cmd of [poke,'1']) {
       const {p,q,g}=duel(color,70)
       step(g,{p1:key(cmd)})
       advance(g,b.normals[cmd].startup-1)
@@ -304,18 +311,18 @@ test('six-frame D2 beats every other attack, new jab range and held directional 
   assert.equal(p.counter.hits,2)
 })
 
-test('Pink shares only 123 and B124 with other fighters and each launcher allows an air catch',()=>{
+test('Shared commands are intentional and each launcher allows an air catch',()=>{
   const seen=new Set()
   for (const color of roster) {
     const b=books[color]
     for (const r of b.strings) {
-      const shared=(color==='pink' && r.command==='1 2 3') || (color==='transparent' && r.command==='B1 2 4')
+      const shared=(color==='yellow' && ['1 1 2','2 1 2','F3 2'].includes(r.command)) || (color==='brown' && r.command==='B1 4 3') || (color==='pink' && r.command==='1 2 3') || (color==='transparent' && r.command==='B1 2 4')
       assert.equal(seen.has(r.command),shared,color+' '+r.command)
       seen.add(r.command)
     }
     const pops=b.strings.filter(r=>r.hits.some(m=>m.launch))
     assert.equal(pops.length,color==='red'?0:1)
-    for (const r of [...pops,...['B3','D1'].map(k=>({command:k,hits:[b.normals[k]]}))]) {
+    for (const r of [...pops,...Object.keys(b.normals).filter(k=>b.normals[k].launch).map(k=>({command:k,hits:[b.normals[k]]}))]) {
       const {g,p,q}=duel(color)
       const label=color+' '+r.command
       const inputs=r.hits.flatMap(m=>[key(m.command),{}])
@@ -681,4 +688,149 @@ test('Pink main strings connect and scale from full health',()=>{
     for (let j=0;j<70;j++) step(g,{p1:inputs[j] || {}})
     assert.equal(100-q.health,damage,route.command)
   }
+})
+
+test('Second Chance counts releases, restores the score and is spent per slot',()=>{
+  const {g,p,q}=duel()
+  g.rounds=[1,1]
+  q.health=0
+  step(g)
+  const tap=id=>{step(g,{[id]:{duck:true}});step(g,{[id]:{}})}
+  step(g,{p1:{duck:true}})
+  advance(g,125)
+  step(g,{p1:{}})
+  for (let i=0;i<4;i++) tap('p1')
+  assert.equal(g.phase,'checkmate')
+  const time=g.time
+  step(g,{p1:{duck:true}})
+  assert.equal(g.phase,'fight')
+  assert.deepEqual(g.rounds,[1,1])
+  assert.equal(q.health,1)
+  assert.ok(!q.dizzy && p.usedChance)
+  assert.equal(snapshot(g).secondChance,60)
+  step(g,{p1:{}})
+  advance(g,59)
+  assert.equal(g.secondChance,0)
+  assert.equal(g.time,time-60)
+  q.health=0
+  step(g)
+  for (let i=0;i<5;i++) tap('p1')
+  assert.equal(g.phase,'checkmate')
+  // In the reverse situation P2 can spend their own chance.
+  g.rounds=[1,1]
+  newRound(g)
+  assert.ok(g.fighters[0].usedChance)
+  advance(g,240)
+  g.fighters[1].health=90
+  g.fighters[0].health=10
+  g.time=1
+  step(g)
+  for (let i=0;i<5;i++) tap('p2')
+  assert.equal(g.time,599)
+  assert.equal(g.phase,'fight')
+  assert.equal(g.fighters[0].health,1)
+})
+
+test('Counter catches every melee height and throws but lets projectiles through',()=>{
+  const red=books.red
+  for (const m of [red.normals[1],red.normals.F1,red.normals[2],red.normals.F4,red.grab,red.specials[1],red.specials[0]]) {
+    const {g,p,q}=duel('pink')
+    const parry=books.pink.specials[1]
+    p.action={move:parry,frame:parry.startup}
+    q.action={move:m,frame:m.startup}
+    const projectile=m.id==='fireball'
+    resolve(g,[{p:q,q:p,m,projectile}])
+    assert.equal(p.health,projectile?95:100,m.name)
+    assert.equal(q.health,projectile?100:93,m.name)
+  }
+})
+
+test('Pink can dial four neutral kicks and knock down with scaled damage',()=>{
+  const {g,p,q}=duel('pink')
+  for(let i=0;i<4;i++) {step(g,{p1:{attack4:true}});step(g,{p1:{}})}
+  advance(g,44)
+  assert.equal(p.counter.hits,4)
+  assert.equal(q.health,87)
+  assert.ok(q.down)
+})
+
+test('Breaking a pound freeze frees the defender without interrupting Transparent',()=>{
+  const {g,p,q}=duel('transparent',400)
+  const m=books.transparent.specials[1]
+  enter(g,m)
+  advance(g,m.startup-1)
+  assert.ok(q.status.freeze)
+  q.combo.hits=2 // Breakers require a multi-hit combo.
+  step(g,{p2:{breaker:true}})
+  assert.ok(!q.status.freeze)
+  assert.equal(p.action.move,m)
+  advance(g,m.total)
+  assert.equal(p.action,null)
+  assert.equal(g.phase,'fight')
+})
+
+test('Crown entitlement, account-wide item ownership and unchanged combat geometry',()=>{
+  const outfit={Hats:'crown',Shirts:'hoodie',Pants:'shorts',Shoes:'sneakers'}
+  assert.deepEqual(allowedOutfit('Player',[],outfit),{})
+  assert.deepEqual(allowedOutfit('Player',['cosmetic:crown'],outfit),{})
+  assert.deepEqual(allowedOutfit('Player',['online:rainbow'],outfit),{Hats:'crown'})
+  assert.deepEqual(allowedOutfit('Player',['cosmetic:hoodie'],outfit),{Shirts:'hoodie'})
+  assert.deepEqual(allowedOutfit('Player',['cosmetic:hoodie'],{Hats:'hoodie'}),{})
+  for (const color of selectionColors(null)) {
+    const {p}=duel(color)
+    const move=books[color].normals.F4
+    p.action={move,frame:move.startup}
+    assert.deepEqual(pose({...p,outfit},32),pose(p,32))
+  }
+})
+
+test('Exclusive customization cannot mutate later fighter selections',()=>{
+  const regular=selectionColors(null)
+  assert.equal(regular.length,11)
+  for(const name of ['Monochrome','Rainbow','Monochrome']) {
+    const choices=selectionColors(null)
+    choices.push(forcedColor(name))
+    assert.equal(new Set(choices).size,12)
+    assert.deepEqual(selectionColors(name,false),regular)
+  }
+})
+
+test('Online pins are private to the assigned slot, including right-side P2',()=>{
+  const pins=[{slot:'p1',team:1},{slot:'p2',team:2}]
+  assert.deepEqual(visiblePins(pins,null),pins)
+  assert.deepEqual(visiblePins(pins,{side:'right'}),[pins[1]])
+  assert.deepEqual(visiblePins(pins,{side:'left'}),[pins[0]])
+  assert.deepEqual(visiblePins(pins,{slot:'p2',side:'left'}),[pins[1]])
+})
+
+test('Pink can render a marked position and teleport back in local and online play',t=>{
+  const {g,p,q}=duel('pink',400)
+  const move=books.pink.specials.find(m=>m.id==='pinkteleport')
+  const ctx=new Proxy({},{get:()=>()=>{}})
+  const canvas={getContext:()=>ctx,style:{}}
+  for (const [name,value] of Object.entries({window:{devicePixelRatio:1},innerWidth:900,innerHeight:500})) {
+    globalThis[name]=value
+    t.after(()=>{delete globalThis[name]})
+  }
+  const draw=()=>{
+    render(canvas,g,g.platforms,{})
+    render(canvas,JSON.parse(JSON.stringify(snapshot(g))),g.platforms,{})
+  }
+  enter(g,move)
+  advance(g,move.startup-1)
+  assert.equal(p.marker.x,100)
+  draw()
+  advance(g,181)
+  p.x=320
+  q.x=185
+  draw()
+  enter(g,move)
+  advance(g,move.startup-1)
+  assert.equal(p.marker,null)
+  assert.equal(p.x,100)
+  assert.equal(q.health,96)
+  draw()
+  advance(g,60)
+  draw()
+  assert.equal(p.action,null)
 })

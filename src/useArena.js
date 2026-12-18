@@ -18,7 +18,9 @@ export function useArena(enabled,config,restart,refs,events) {
       inputRef,listeningForRef}=refs
     const {playSfx,openSettings,display}=events
     const canvas=canvasRef.current
-    const game=createMatch(config)
+    const game=createMatch({...config,humans:config.humans.map(entry=>({
+      ...entry,outfit:events.outfits[entry.color],
+    }))})
     const match=onlineMatchRef.current
     const image=new Image()
     image.src=backgrounds[config.stage]

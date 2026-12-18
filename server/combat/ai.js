@@ -42,6 +42,7 @@ function read(g,p,q) {
 }
 
 function keys(p,symbol) {
+  if (symbol==='2+4') return {attack2:true,attack4:true}
   const result={}
   if (symbol.includes('U')) result.jump=true
   if (symbol.includes('D')) result.duck=true
@@ -110,7 +111,7 @@ function chaseLaunch(p,ai,t,s,book,rand,dx) {
   ai.attempt=t.juggle
   if (rand()>=s.juggle) return {}
   // Queue through the normal input buffer, which times the falling catch.
-  if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,'D1')
+  if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,book.normals.D1.launch?'D1':'D2')
   const routes=book.strings.filter(r=>r.hits[0].command==='1' && !r.hits.some(m=>m.gap))
   if (routes.length && rand()<s.string) {
     return keys(p,dial(p,ai,routes[Math.floor(rand()*routes.length)]).command)
@@ -177,13 +178,13 @@ export function think(g,p) {
   }
   if (t.down>s.delay+12) return ai.held=dx<62?{[retreat]:true}:travel(g,p,t,ai)
   if (t.air && t.vy>0 && t.y<p.y && dy<165 && dx<71 && p.grounded &&
-      t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,'D1')
+      t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,book.normals.D1.launch?'D1':'D2')
   if (dy>68) return ai.held=travel(g,p,t,ai)
   if (!p.grounded && dx<80) return keys(p,pick(['1','2','3','4']))
 
   const options=Object.values(book.normals).filter(m=>!m.command.startsWith('J') &&
     m.range+12>=dx && !(m.type==='High' && t.duck && !t.guard) &&
-    !(m.command==='D1' && t.uppercuts>=uppercutLimit))
+    !(m.pose==='upper' && t.uppercuts>=uppercutLimit))
   // Punish only when the opening remains after the observation delay.
   const punish=options.filter(m=>m.startup<=t.recovery-s.delay)
   const mix=options.filter(m=>m.type===(ai.bias>1?'Low':'Overhead'))

@@ -14,6 +14,13 @@ async function request(path, opts = {}) {
   return data;
 }
 
+export function saveOutfit(token,color,outfit) {
+  return request('/api/achievements/outfit',{
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify({color,outfit}),
+  });
+}
+
 export async function register(username, password) {
   return request('/api/auth/register', {
     method: 'POST',

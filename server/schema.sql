@@ -13,6 +13,13 @@ CREATE TABLE IF NOT EXISTS applied_migrations (
   name TEXT PRIMARY KEY
 );
 
+CREATE TABLE IF NOT EXISTS outfits (
+  user_id INTEGER REFERENCES users(id),
+  color TEXT NOT NULL,
+  outfit TEXT NOT NULL,
+  PRIMARY KEY (user_id,color)
+);
+
 CREATE TABLE IF NOT EXISTS matches (
   id SERIAL PRIMARY KEY,
   player1_id INTEGER REFERENCES users(id),

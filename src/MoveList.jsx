@@ -23,14 +23,15 @@ function advantage(m,block) {
   return signed(block?m.block:m.hit)
 }
 
-export default function MoveList({players,device,bindings,pins,setPins,training,onTrain}) {
-  const [index,select]=useState(0)
+export default function MoveList({players,device,bindings,pins,setPins,training,onTrain,selectedSlot,onSelect}) {
+  const index=Math.max(0,players.findIndex(f=>f.id===selectedSlot))
   const [tab,setTab]=useState(0)
   const panel=useRef(null)
   const p=players[index] || players[0]
+  const count=pins.filter(pin=>pin.slot===p.id).length
   const book=books[p.color]
   const binds=bindings[index]
-  const commands=cmd=>commandText(cmd,binds,device)
+  const commands=cmd=>commandText(cmd,binds,index===1?'keyboard':device)
   const rows=[[...Object.values(book.normals),book.grab],book.strings,book.specials,book.finishers][tab]
 
   const [overhead,low]=tab===1 ? findMixup(book.strings) : []
@@ -47,7 +48,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
         if (key==='Pin') buttons[Math.max(0,i)]?.click()
         else buttons[Math.max(0,Math.min(buttons.length-1,i+(key==='ArrowUp'?-1:1)))]?.focus()
       }
-      else if (key==='PageDown' || key==='PageUp') select(i=>(i+1)%players.length)
+      else if (key==='PageDown' || key==='PageUp') onSelect(players[(index+1)%players.length].id)
       else return false
       return true
     }
@@ -71,24 +72,24 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
     frame=requestAnimationFrame(poll)
     window.addEventListener('keydown',keyDown)
     return ()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',keyDown)}
-  },[players.length])
+  },[players,index,onSelect])
 
   function pinButton(item) {
-    const id=[index,p.color,item.command].join('/')
+    const id=[p.id,p.color,item.command].join('/')
     const pinned=pins.some(pin=>pin.id===id)
     const toggle=()=>setPins(current=>current.some(pin=>pin.id===id)
       ? current.filter(pin=>pin.id!==id)
-      : current.length>=5?current:[...current,{id,index,team:p.team,color:p.color,name:item.name,command:item.command}])
-    return <button aria-pressed={pinned} aria-disabled={!pinned && pins.length>=5} onClick={toggle}
-      className={'rounded px-2 py-1 font-semibold '+(pinned?'bg-blue-700 text-white':pins.length>=5?'text-gray-400':'bg-blue-100 text-blue-900')}>
+      : current.filter(pin=>pin.slot===p.id).length>=5?current:[...current,{id,slot:p.id,team:p.team,color:p.color,name:item.name,command:item.command}])
+    return <button aria-pressed={pinned} aria-disabled={!pinned && count>=5} onClick={toggle}
+      className={'rounded px-2 py-1 font-semibold '+(pinned?'bg-blue-700 text-white':count>=5?'text-gray-400':'bg-blue-100 text-blue-900')}>
       {pinned?'Unpin':'Pin to screen'}
     </button>
   }
 
   return <section className="mt-5 text-gray-900">
     <div className="flex flex-wrap items-center gap-2 mb-3">
-      {players.map((f,i)=><button key={f.id} onClick={()=>select(i)} className={'capitalize px-3 py-1 rounded-lg font-semibold '+(i===index?'bg-blue-100':'bg-gray-100')}>{f.color}</button>)}
-      <span className="text-xs">{pins.length}/5 pinned {device!=='keyboard' && (device==='ps'?' (Cross to toggle)':' (A to toggle)')}</span>
+      {players.map((f,i)=><button key={f.id} aria-pressed={i===index} onClick={()=>onSelect(f.id)} className={'capitalize px-3 py-1 rounded-lg font-semibold '+(i===index?'bg-blue-100':'bg-gray-100')}>{players.length>1 && f.id.toUpperCase()+' '}{f.color}</button>)}
+      <span className="text-xs">{count}/5 pinned {device!=='keyboard' && (device==='ps'?' (Cross to toggle)':' (A to toggle)')}</span>
       <span className="ml-auto text-xs">Combo Breaker <kbd className="bg-blue-100 rounded px-2 py-1">{label(binds.breaker,device)}</kbd></span>
     </div>
     <div className="flex gap-1 flex-wrap mb-2">
@@ -105,6 +106,9 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
         <p>During Checkmate, stand next to the dizzy opponent and hold Block
           <kbd className="mx-2 px-2 py-1 rounded bg-white text-slate-900">{label(binds.block,device)}</kbd>
           for {rows[0].hold/60} seconds.</p>
+        <h3 className="text-2xl font-bold mt-6 mb-2 text-sky-300">Second Chance</h3>
+        <p>During Checkmate, tap Duck <kbd>{label(binds.duck,device)}</kbd> five times in two seconds.
+          Your opponent returns with 1 HP and the clock resumes. Once per player per match.</p>
         {training && <p className="mt-3 text-sm">Close this list and select Fatal Error Practice to rehearse.</p>}
       </div>}
       {tab!==3 && <table className="w-full text-xs text-left whitespace-nowrap tabular-nums">
@@ -134,7 +138,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
       black:'Hold the last button to charge. Release to fire the damage shown above your fighter.',
       yellow:'Hold the last button to delay Lightning tether or maintain Reflect. Release to end the hold.',
       orange:'Repeat the harpoon command while tethered to pull and stun for 2 seconds, even during cooldown.',
-      green:'Hold Regenerate for 2 seconds to start healing. Release to stop.',
+      green:'Hold Regenerate for 1.7 seconds to start healing. Release to stop.',
     }[p.color]}</p>}
     {training && <div className="flex gap-4 items-center flex-wrap mt-4 text-sm">
       <label>Dummy <select className="p-1 border rounded" value={training.guard} onChange={e=>onTrain({guard:e.target.value})}>

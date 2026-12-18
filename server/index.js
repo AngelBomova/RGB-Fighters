@@ -8,7 +8,7 @@ import 'dotenv/config';
 import pool, { initializeDatabase } from './db.js';
 import authRoutes from './routes/auth.js';
 import leaderboardRoutes from './routes/leaderboard.js';
-import achievementsRoutes, { unlockAchievement, unlockedFighter } from './routes/achievements.js';
+import achievementsRoutes, { unlockAchievement, unlockedFighter, equipped } from './routes/achievements.js';
 import friendsRoutes from './routes/friends.js';
 import { verifySocketToken } from './middleware/auth.js';
 
@@ -162,6 +162,8 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
     const p2WonText = winnerTeamText === 'Team 2';
 
     if (match.private) {
+      if (winnerId && match.arena?.game.phase==='over' && (p1WonText?match.p2Char:match.p1Char)==='rainbow')
+        await unlockAchievement(winnerId,'online:rainbow');
       emitToMatch(match, 'match:result', (socketId) => {
         const player = match.players?.find((entry) => entry.socketId === socketId);
         const winner = player ? (player.team === 1 ? p1WonText : p2WonText) : socketId === match.p1?.socketId ? p1WonText : p2WonText;
@@ -777,12 +779,14 @@ io.on('connection', (socket) => {
     const isP1 = socket.id === match.p1.socketId;
     const playerUsername = isP1 ? match.p1.username : match.p2.username;
     const selectedCharacter = forcedColor(playerUsername) || character;
+    let outfit;
     const revision = socket.selectionRevision = (socket.selectionRevision || 0) + 1;
     try {
       if (!await unlockedFighter(socket.userId, playerUsername, selectedCharacter)) {
         socket.emit('match:error', { error: 'Fighter is locked' });
         return;
       }
+      outfit = await equipped(socket.userId, playerUsername, selectedCharacter);
     } catch (error) {
       console.error('Character validation failed', error);
       socket.emit('match:error', { error: 'Could not verify fighter unlock' });
@@ -790,10 +794,12 @@ io.on('connection', (socket) => {
     }
     if (match.started || activeMatches.get(matchId) !== match || socket.selectionRevision !== revision) return;
     if (isP1) {
+      match.p1Outfit = outfit;
       match.p1Char = selectedCharacter;
       match.p1Ready = true;
       if (match.p2.socketId) io.to(match.p2.socketId).emit('opponent:charSelected', { character: selectedCharacter, slot: 'p1' });
     } else {
+      match.p2Outfit = outfit;
       match.p2Char = selectedCharacter;
       match.p2Ready = true;
       if (match.p1.socketId) io.to(match.p1.socketId).emit('opponent:charSelected', { character: selectedCharacter, slot: 'p2' });

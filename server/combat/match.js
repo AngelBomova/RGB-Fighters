@@ -3,7 +3,7 @@ import { createBuffer, sample, nextAttack } from './input.js'
 import { clampX, nearest, physics, platforms, separate } from './arena.js'
 import { pose } from './pose.js'
 import { cast, connects, projectiles } from './specials.js'
-import { interrupt, resolve, breaker, landThrow } from './hits.js'
+import { interrupt, resolve, breaker, landThrow, parrying } from './hits.js'
 import { think, planFinish } from './ai.js'
 
 const palette={
@@ -18,7 +18,7 @@ function spawn(g,entry,x,breakers=3) {
   const {slot,team,color,username,dummy,aiDifficulty}=entry
   const maxHealth=color==='rainbow'?150:color==='monochrome'?120:100
   const hex=(g.fighters.some(p=>p.color===color) && mirror[color]) || palette[color]
-  const p={id:slot,team,color,hex,originalHex:hex,username,dummy,level:aiDifficulty || g.config.difficulty,
+  const p={id:slot,team,color,outfit:entry.outfit,hex,originalHex:hex,username,dummy,level:aiDifficulty || g.config.difficulty,
     human:g.config.humans.includes(entry),health:maxHealth,maxHealth,x,y:g.ground,grounded:true,
     walk:0,stride:0,vy:0,force:0,facing:team===1?1:-1,breakers,buffer:createBuffer(),
     status:{},cooldowns:{},flakes:[],action:null,stun:0,blockstun:0,juggle:0,down:0,
@@ -34,6 +34,7 @@ export function newRound(g,practiceReset=false) {
   g.effects=[]
   g.stop=0
   g.time=7200
+  g.secondChance=0
   g.phase=practiceReset?'fight':'countdown'
   g.remaining=240
   g.winner=null
@@ -45,6 +46,7 @@ export function newRound(g,practiceReset=false) {
     const old=previous.find(f=>f.id===entry.slot)
     const p=spawn(g,entry,x,practiceReset?3:old?.breakers)
     if (old) p.buffer.held=old.buffer.held
+    p.usedChance=!practiceReset && !!old?.usedChance
   })
 }
 
@@ -103,7 +105,7 @@ function control(g,p) {
     p.lastMove=attack.move
     p.blocking=false
     p.ducking=attack.move.command.startsWith('D') && !attack.move.special ||
-      attack.move.id==='purpleroll' || (attack.move.id==='parry' && !!keys.duck)
+      attack.move.id==='purpleroll'
     if (attack.move.special && (attack.move.chargeStep || attack.move.startup>=24)) g.sounds.push('charge_start')
   } else if (old) {
     const m=old.move
@@ -158,11 +160,13 @@ function control(g,p) {
 function finish(g) {
   g.phase='defeat'
   g.remaining=g.fatal?144:96
-  g.effects=[]
-  g.stop=0
+  const impact=g.fighters.some(p=>p.finalHit)
+  if (!impact) { g.effects=[]; g.stop=0 }
   g.shots=[]
   for (const p of g.fighters) {
+    const strike=impact && p.action?.contact ? p.action : null
     interrupt(p)
+    p.action=strike
     p.dizzy=false
     if (p.team===g.winner && p.health>0) {
       p.victory=1
@@ -200,6 +204,7 @@ export function practiceFatal(g) {
 
 function checkmate(g) {
   g.phase='checkmate'
+  g.secondChance=0
   g.remaining=420
   g.effects=[]
   g.stop=0
@@ -209,6 +214,7 @@ function checkmate(g) {
   for (const p of g.fighters) {
     interrupt(p)
     if (p.form) { p.form=0; p.color='brown'; p.hex=p.originalHex }
+    p.ducks=[]
     p.fatalHold=0
     p.status={}
     p.flakes=[]
@@ -233,6 +239,28 @@ function checkFinish(g,playing) {
   let holding=false
   for (const p of playing) {
     if (p.owner) continue
+    if (!p.usedChance && p.ducks.length>=5) {
+      p.usedChance=true
+      if (!g.drill) g.rounds[g.winner-1]--
+      g.winner=null
+      g.phase='fight'
+      g.drill=false
+      if (g.time<=0) g.time=600
+      g.secondChance=60
+      g.effects=[]
+      g.shots=[]
+      g.fighters=g.fighters.filter(f=>!f.owner)
+      for (const f of g.fighters) {
+        interrupt(f)
+        f.ai=null
+        f.summoned=false
+        f.fatalHold=0
+        f.tether=f.marker=null
+      }
+      q.health=1
+      q.dizzy=false
+      return
+    }
     const close=p.grounded && Math.abs(p.x-q.x)<=fatalRange && p.y===q.y
     p.fatalHold=close && p.blocking && p.buffer.held.block ? p.fatalHold+1 : 0
     if (p.fatalHold) holding=true
@@ -259,13 +287,21 @@ function trainingKeys(g,p) {
 export function step(g,inputs={}) {
   if (g.phase==='over') return
   g.tick++
+  if (g.secondChance) g.secondChance--
   if (g.phase==='fatal') {
     if (--g.remaining<=0) finish(g)
     return
   }
   if (g.phase==='defeat') {
+    if (g.stop) { g.stop--; g.remaining--; return }
+    g.effects=g.effects.filter(e=>--e.life>0)
     for (const p of g.fighters) {
-      if (p.victory) p.victory++
+      if (p.finalHit && !p.grounded) physics(g,p)
+      if (p.action) {
+        const m=p.action.move
+        p.action.frame=Math.max(p.action.frame+1,m.startup+m.active)
+        if (p.action.frame>m.total) p.action=null
+      } else if (p.victory) p.victory++
       if (p.defeat) p.defeat=Math.min(44,p.defeat+1)
     }
     if (--g.remaining<=0) {
@@ -282,7 +318,13 @@ export function step(g,inputs={}) {
     if (target && !p.action && !p.down && !p.juggle && target.x!==p.x) p.facing=Math.sign(target.x-p.x)
     if (p.human) {
       const changes=inputs[p.id]
-      for (const keys of Array.isArray(changes)?changes:changes?[changes]:[]) sample(p,keys,g.clock)
+      for (const keys of Array.isArray(changes)?changes:changes?[changes]:[]) {
+        if (g.phase==='checkmate' && !p.usedChance && keys.duck && !p.buffer.held.duck && p.grounded && !p.action) {
+          p.ducks=p.ducks.filter(t=>g.tick-t<=120)
+          p.ducks.push(g.tick)
+        }
+        sample(p,keys,g.clock)
+      }
     }
   }
   if (g.phase==='countdown' || g.phase==='round') {
@@ -345,6 +387,10 @@ export function step(g,inputs={}) {
     const q=playing.find(f=>f.id===a.pullTarget)
     delete a.pullTarget
     if (!q || q.protect || q.down || q.burrow || q.phase || invincible(q)) continue
+    if (parrying(q)) {
+      resolve(g,[{p,q,m:a.move}])
+      continue
+    }
     interrupt(q)
     q.pull=p.id
     q.stun=120
@@ -412,7 +458,7 @@ export function snapshot(g) {
     for (const key of ['ai','buffer','cooldowns','lastMove','originalHex']) delete copy[key]
     return copy
   })
-  return {tick,clock,time,phase,remaining,winner,rounds,fighters,effects,stop,fatal:g.fatal,drill:g.drill,
+  return {tick,clock,time,phase,remaining,winner,rounds,fighters,effects,stop,secondChance:g.secondChance,fatal:g.fatal,drill:g.drill,
     shots:shots.map(b=>({type:b.type,x:b.x,y:b.y,vx:b.vx,color:b.color,radius:b.radius,
       width:b.width,height:b.height,delay:b.delay})),sounds:g.sounds.splice(0)}
 }

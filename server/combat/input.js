@@ -33,7 +33,9 @@ export function sample(p, keys, tick) {
     const upKick = p.color==='pink' && p.grounded && keys.jump && digit==='3' &&
       (p.action?.path[0]==='F4' || b.attacks[0]?.key==='F4')
     if (upKick) b.jump=0
-    const key = (upKick ? 'U' : p.grounded ? dir : 'J') + digit
+    const dual=p.color==='yellow' && keys.attack2 && keys.attack4 &&
+      (p.action?.path[0]==='2' || b.attacks[0]?.key==='2')
+    const key = dual ? '2+4' : (upKick ? 'U' : p.grounded ? dir : 'J') + digit
     if (special) b.attacks = []
     if (b.attacks.length < 4) b.attacks.push({key, special, tick})
     b.directions = []

@@ -340,7 +340,7 @@ test('controller defaults migrate once and leave custom controls intact',()=>{
 })
 
 test('Orange fires four pellets with five damage per hit and strong pushback',()=>{
-  for (const [index,startup,damage] of [[0,14,20],[1,11,5]]) {
+  for (const [index,startup,damage] of [[0,10,20],[1,8,5]]) {
     const {g,p,q}=setup('orange',140)
     const m=books.orange.specials[index]
     assert.equal(m.startup,startup)

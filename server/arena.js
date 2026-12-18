@@ -6,7 +6,7 @@ export function onlineConfig(match) {
   const humans=[], ai=[]
   for (const slot of team?['p1','p2','e1','e2']:['p1','p2']) {
     const player=match[slot] || match.players[slot==='e1'?2:3]
-    const entry={slot,username:player.username,color:match[slot+'Char'],
+    const entry={slot,outfit:match[slot+'Outfit'],username:player.username,color:match[slot+'Char'],
       team:team?player.team:slot==='p1'?1:2,aiDifficulty:match.botDifficulty || 'medium'}
     ;(player.bot?ai:humans).push(entry)
   }

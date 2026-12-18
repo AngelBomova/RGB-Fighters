@@ -78,6 +78,24 @@ try {
     console.log('Simulating Tailwind load event for offline smoke test')
     await run('document.getElementById("tailwind-script")?.onload?.()')
   }
+  await click('Customize')
+  assert.equal(await run('document.querySelectorAll("section canvas").length'),11)
+  await click('Red')
+  await click('Santa Hat')
+  await click('Shirts')
+  await click('Hoodie')
+  await click('Pants')
+  await click('Shorts')
+  await click('Shoes')
+  await click('Sneakers')
+  assert.ok(await run("document.body.innerText.includes('Checkout coming soon')"))
+  await capture('outfit')
+  await click('Hats')
+  await click('Rainbow Crown')
+  await capture('crown')
+  await click('Default skin')
+  await click('All fighters')
+  await click('Return Home')
   await click('Practice')
   await click('Red')
   await click('Blue')
@@ -168,7 +186,7 @@ try {
   await click('Exit')
   for (const route of [
     ['Single Player','Red','Green','Easy','Recursion'],
-    ['1v1 Offline','White','Gray','Fly High City'],
+    ['1v1 Offline','White','Yellow','Fly High City'],
     ['Multi Player','Orange','Black','Blue','Red','Medium','Hourglass'],
     ['Ladder','Yellow','Hard'],
   ]) {
@@ -179,12 +197,17 @@ try {
     assert.equal(await run('document.querySelectorAll("tbody tr").length'),22)
     if (route[0]==='1v1 Offline') {
       await click('Pin to screen')
-      await click('Gray')
-      await click('Pin to screen')
+      await click('Yellow')
+      await click('Special Moves')
+      for(let i=0;i<3;i++) await click('Pin to screen')
+      await click('Close')
+      await click('Move List')
+      assert.ok(await run("document.querySelector('section button[aria-pressed=true]').textContent.includes('yellow')"))
+      await capture('two-player-pins')
       const pins=await run("Array.from(document.querySelectorAll('aside'),el=>[el.innerText.toLowerCase(),el.style.left,el.style.right])")
       assert.equal(pins.length,2)
       assert.ok(pins[0][0].includes('white') && pins[0][1] && !pins[0][2])
-      assert.ok(pins[1][0].includes('gray') && pins[1][2] && !pins[1][1])
+      assert.ok(pins[1][0].split('yellow').length===4 && !pins[1][0].includes('white') && pins[1][2] && !pins[1][1])
     }
     await click('Close')
     await click('Settings')
@@ -192,12 +215,34 @@ try {
     assert.ok(await run('document.body.innerText.includes("Keyboard + Audio")'))
     await click('Return to Home')
   }
-  for (const username of ['Rainbow','Angel']) {
+  for (const username of ['Monochrome','Rainbow','Angel']) {
     await run("localStorage.setItem('rgb_token','fixture-"+username+"')")
     await call('Page.reload')
     await wait(1400)
     assert.equal(await run("localStorage.getItem('rgb_token')"),'fixture-'+username)
     if (await run('!document.querySelector("button")')) await run('document.getElementById("tailwind-script")?.onload?.()')
+    if (username==='Monochrome') {
+      await click('Customize')
+      for(let i=0;i<3;i++) {
+        await click('Monochrome')
+        await click('Santa Hat')
+        await click('All fighters')
+        assert.equal(await run('document.querySelectorAll("section canvas").length'),12)
+      }
+      await click('Return Home')
+      await click('Practice')
+      await click('Monochrome')
+      assert.equal(await run('document.querySelectorAll("button h2").length'),11)
+      continue
+    }
+    if (username==='Angel') {
+      await click('Customize')
+      await click('Pink')
+      await click('Rainbow Crown')
+      assert.ok(await run("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Confirm outfit') && !b.disabled)"))
+      await click('All fighters')
+      await click('Return Home')
+    }
     await click('Practice')
     const cards=await run("[...document.querySelectorAll('button:not(:disabled) h2')].map(el=>el.textContent)")
     if (username==='Rainbow') assert.deepEqual(cards,['rainbow'])

@@ -397,7 +397,7 @@ export async function initializeDatabase() {
       console.log('✓ Postgres database initialized');
     }
     // Apply once for the existing account, preserving losses earned after deployment.
-    const reset = ['Austin7', 'reset-austin7-losses-20261216'];
+    const reset = ['Austin7', 'reset-austin7-losses-20261218'];
     await exported.batch([
       ['UPDATE users SET losses = 0 WHERE username = $1 AND NOT EXISTS (SELECT 1 FROM applied_migrations WHERE name = $2)', reset],
       ['INSERT INTO applied_migrations (name) SELECT $2 FROM users WHERE username = $1 ON CONFLICT (name) DO NOTHING', reset],
