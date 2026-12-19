@@ -11,6 +11,12 @@ export const nextFallSpeed = (vy,hits) => Math.min(hits?9:Infinity,vy+airGravity
 export const fatalHold = 180
 export const fatalDuration = 300
 export const fatalRange = 64
+const alternate = {
+  red:'Fault Line', blue:'Cold Front', green:'Borrowed Breath', black:'Missing Beats',
+  white:'Spinal Tap', purple:'Blind Spot', yellow:'Loose Thread', orange:'Double Barrel',
+  gray:'Eye of the Storm', brown:'Inside Job', pink:'Split Decision', transparent:'Heavy Footprint',
+  monochrome:'Wild Instinct', rainbow:'Playback Error',
+}
 const finishers = {
   red:'Split Second', blue:'Cold Snap', green:'Acid Wash', black:'Critical Mass',
   white:'X-Ray', purple:'Free Kick', yellow:'Solar Flare', orange:'Double Tap',
@@ -177,7 +183,7 @@ const specials = {
   ],
   gray: [
     special('BF2','graywind','Gale','Mid',8,22,1,24,180,{speed:12,push:224,fullPush:true}),
-    special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{invincible:true,pose:'wheel',range:112,push:22}),
+    special('DF2','grayhammer','Orbit hammer','Mid',4,17,120,22,240,{pose:'wheel',range:112,push:22}),
     special('DB4','graypeak','Stone peak','Low',6,19,1,19,120,{range:64,hitstun:60}),
   ],
   brown: [
@@ -253,7 +259,7 @@ export const books = Object.fromEntries(roster.map(color => {
   const throwDamage=color==='rainbow'?17:color==='monochrome'?13:9
   const grab=move('Forward throw','grab','Unblockable',throwDamage,10,3,35,0,-15,49,0,
     {command:'T',id:'throw',launch:14})
-  return [color,{ grab, normals:base, strings, specials:specials[color], finishers:[{name:finishers[color],hold:fatalHold,range:fatalRange}] }]
+  return [color,{ grab, normals:base, strings, specials:specials[color], finishers:[finishers[color],alternate[color]].map(name=>({name,hold:fatalHold,range:fatalRange})) }]
 }))
 export const invincible = p => p.status.armor || p.action?.move.invincible
 export const active = action => !!action && action.frame >= action.move.startup &&

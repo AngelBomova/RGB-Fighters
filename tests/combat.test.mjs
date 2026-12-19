@@ -4,7 +4,7 @@ import { createMatch, step, fixedClock, snapshot, practiceFatal, newRound } from
 import { books, roster, active } from '../server/combat/moves.js'
 import { stages } from '../server/combat/arena.js'
 import { arenaZoom, render } from '../src/render.js'
-import { forcedColor, selectionColors } from '../server/combat/access.js'
+import { fighterUnlocked, forcedColor, selectionColors, hasSecondFatal } from '../server/combat/access.js'
 import { chargeDamage } from '../server/combat/moves.js'
 import { visiblePins } from '../src/bindings.js'
 import { allowedOutfit } from '../server/combat/cosmetics.js'
@@ -226,7 +226,7 @@ test('third uppercut animates through a falling opponent and the next combo gets
 })
 
 test('one difficulty roll for a CPU victory, even when a teammate is present',()=>{
-  for (const [difficulty,expected] of [['easy',5],['medium',20],['hard',45]]) {
+  for (const [difficulty,expected] of [['easy',20],['medium',30],['hard',45]]) {
     let fatals=0
     for(let i=0;i<100;i++) {
       let rolls=0
@@ -242,7 +242,7 @@ test('one difficulty roll for a CPU victory, even when a teammate is present',()
       assert.equal(g.phase,'checkmate')
       for(let t=0;t<400 && g.phase==='checkmate';t++) step(g)
       assert.equal(rolls,0,'must not re-roll during the approach')
-      if (g.phase==='fatal') fatals++
+      if (g.phase==='fatal') { fatals++; assert.equal(g.fatal.variant===2,i<expected/2) }
       else {
         assert.equal(g.phase,'defeat')
         assert.ok(g.sounds.includes('hit'))
@@ -533,19 +533,20 @@ test('Fatal Error needs proximity and 180 continuous block ticks, then resets a 
 })
 
 test('every finisher runs for both player slots, preserves results and serializes its timeline',()=>{
-  for(const color of roster) for(const slot of [0,1]) {
+  for(const color of roster) for(const slot of [0,1]) for(const duck of [true,false]) {
     const {g}=duel()
     const actor=g.fighters[slot],other=g.fighters[1-slot]
     actor.color=color
+    actor.secondFatal=true
     g.rounds[slot]=1
     other.health=0
     step(g)
-    step(g,{[actor.id]:{block:true}})
+    step(g,{[actor.id]:{block:true,duck}})
     advance(g,179)
-    assert.equal(books[color].finishers.length,1)
+    assert.equal(books[color].finishers.length,2)
     assert.equal(g.phase,'fatal')
     const copy=JSON.parse(JSON.stringify(snapshot(g)))
-    assert.deepEqual(copy.fatal,{actor:actor.id,target:other.id,color})
+    assert.deepEqual(copy.fatal,{actor:actor.id,target:other.id,color,...(duck?{variant:2}:{})})
     assert.equal(copy.remaining,300)
     advance(g,299)
     assert.equal(g.phase,'fatal')
@@ -660,8 +661,8 @@ test('Ground pound renders from online state and protects Transparent through re
   assert.equal(q.health,91)
 })
 
-test('Pound and hammer resist hits, projectiles and throws until recovery ends',()=>{
-  for (const [color,id] of [['gray','grayhammer'],['transparent','transparentpound']]) {
+test('Ground pound resists hits, projectiles and throws until recovery ends',()=>{
+  for (const [color,id] of [['transparent','transparentpound']]) {
     const {p,q,g}=duel(color,400)
     const move=books[color].specials.find(m=>m.id===id)
     enter(g,move)
@@ -833,4 +834,40 @@ test('Pink can render a marked position and teleport back in local and online pl
   advance(g,60)
   draw()
   assert.equal(p.action,null)
+})
+
+test('Hard wins are per color, special accounts have all variants, and changing stance resets the hold',()=>{
+  for(const username of ['Austin7','Monochrome','Transparent','Angel','Server Owner','Rainbow','Jinxy','Sebas'])
+    for(const color of roster) assert.ok(hasSecondFatal(username,[],color))
+  for(const color of roster) {
+    const keys=['ladder:'+color+':hard']
+    assert.ok(hasSecondFatal('Player',keys,color))
+    assert.ok(!hasSecondFatal('Player',keys,color==='red'?'blue':'red'))
+  }
+  const {g,p,q}=duel()
+  g.rounds[0]=1
+  q.health=0
+  step(g)
+  step(g,{p1:{block:true,duck:true}})
+  advance(g,180)
+  assert.equal(g.phase,'checkmate')
+  assert.equal(p.fatalHold,0)
+  p.secondFatal=true
+  step(g,{p1:{block:true}})
+  advance(g,29)
+  step(g,{p1:{block:true,duck:true}})
+  advance(g,178)
+  assert.equal(p.fatalHold,179)
+  step(g)
+  assert.equal(g.fatal.variant,2)
+})
+
+test('Brown counts five distinct Hard clears and Pink only counts online wins',()=>{
+  const four=['red','green','blue','pink'].map(c=>'ladder:'+c+':hard')
+  const five=[...four,'ladder:white:hard']
+  assert.equal(fighterUnlocked('Player','brown',[...four,four[0],'ladder:white:medium','online:rainbow'],50),false)
+  assert.equal(fighterUnlocked('Player','brown',five,0),true)
+  assert.equal(fighterUnlocked('Player','pink',five,49),false)
+  assert.equal(fighterUnlocked('Player','pink',[],50),true)
+  for (const color of ['brown','pink']) assert.ok(fighterUnlocked('Angel',color,[],0))
 })

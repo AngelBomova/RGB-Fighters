@@ -1,4 +1,4 @@
-import { selectionColors, allRegularColors, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
+import { selectionColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
 import { createMatch } from '../server/combat/match.js';
 import { drawChampion } from './render';
@@ -908,6 +908,7 @@ const toggleFullscreen = async () => {
     };
 
     let frameId = 0;
+    let consumeBack = false;
     const tick = () => {
       const pressed = readPressed();
       const previousPressed = previousGamepadPressedRef.current;
@@ -917,6 +918,12 @@ const toggleFullscreen = async () => {
       }
 
       const target = listeningForRef.current;
+      if (!pressed["xbox:b"]) consumeBack=false;
+      if (pausedRef.current && pressed["xbox:b"] && !previousPressed["xbox:b"] && target?.type !== "controller") {
+        consumeBack=true;
+        setSettingsOpen(false);
+      }
+      if (consumeBack) keysPressed.current["xbox:b"]=false;
       if (target?.type === "controller") {
         const newlyPressed = allTokens.find((token) => token !== "xbox:menu" && pressed[token] && !previousPressed[token]);
         if (newlyPressed) {
@@ -985,22 +992,10 @@ const toggleFullscreen = async () => {
   const LADDER_SUBBOSS_INDEX = 8;
   const LADDER_BOSS_INDEX = 9;
   const randColor = () => randPick(FIGHTER_COLORS);
-  const OFFLINE_ACHIEVEMENT_KEYS = FIGHTER_COLORS.map((color) => `ladder:${color}:hard`);
-  const hasAchievementKey = (key) => achievements.includes(key);
-  const hasAllOfflineAchievements = OFFLINE_ACHIEVEMENT_KEYS.every(hasAchievementKey);
-  const hasBrownUnlocked = !!user && hasAllOfflineAchievements;
-  const hasPinkUnlocked = !!user && hasAllOfflineAchievements && (Number(user?.wins) || 0) >= 50;
-  const canUseColor = (color) => {
-    if (allRegularColors(user?.username)) return true;
-    if (color === "brown") return hasBrownUnlocked;
-    if (color === "pink") return hasPinkUnlocked;
-    return true;
-  };
-  const lockTextForColor = (color) => color === "brown"
-    ? "Complete Every Ladder Achievement To Unlock"
-    : color === "pink"
-    ? "Complete Every Achievement Except Rainbow Slayer To Unlock"
-    : "";
+  const canUseColor = color => fighterUnlocked(user?.username,color,achievements,user?.wins);
+  const lockTextForColor = color => color === "brown"
+    ? `Beat the Hard ladder with 5 different fighters (${hardClearCount(achievements)}/5)`
+    : color === "pink" ? `Win 50 online matches (${user?.wins || 0}/50)` : "";
   const formatWlrValue = (wins, losses, fallback) => {
     const ratio = typeof fallback !== "undefined" ? Number(fallback) : (Number(wins) || 0) / Math.max(1, Number(losses) || 0);
     return Number.isFinite(ratio) ? ratio.toFixed(2) : "0.00";
@@ -1401,10 +1396,11 @@ const toggleFullscreen = async () => {
     p1BindsRef,p2BindsRef,p1ControllerBindsRef,practiceRefreshRef,fightersRef,
     inputRef,socketRef,listeningForRef,
   }, {
-    outfits, playSfx, openSettings:toggleMatchSettings, setPinDevice,
+    outfits, username:user?.username, achievements, playSfx, openSettings:toggleMatchSettings, setPinDevice,
     display: state => {
       const over = state.phase === "over";
       setFatalScene(!!state.fatal);
+      if (state.fatal) setSettingsOpen(false);
       setInDrill(!!state.drill);
       setGameOver(over || state.phase === "round");
       setMatchWinnerText(over ? "Team " + state.winner : null);
@@ -2121,11 +2117,17 @@ const toggleFullscreen = async () => {
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
-                {FIGHTER_COLORS.map((color) => (
+                {["brown","pink"].map(color => (
+                  <div key={color} className="rounded-3xl border border-gray-100 bg-gray-50 p-5">
+                    <div className="text-lg capitalize">{color}</div>
+                    <div className="text-sm text-gray-600">{canUseColor(color) ? "Unlocked" : lockTextForColor(color)}</div>
+                  </div>
+                ))}
+                {LADDER_POOL_COLORS.map((color) => (
                   <div key={color} className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
                     <div>
                       <div className="text-lg text-gray-900 font-light capitalize">{color} Ladder</div>
-                      <div className="text-xs text-gray-500 font-light">Beat the hard ladder with {color}</div>
+                      <div className="text-xs text-gray-500 font-light">Beat the hard ladder with {color} for Fatal Error II</div>
                     </div>
                     <div className="flex gap-3">
                       <Medal filled={hasAchievement(`ladder:${color}:hard`)} color="#facc15" label="Hard" />

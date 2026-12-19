@@ -8,6 +8,19 @@ const regular = roster.filter(color => !isBoss(color))
 
 export const forcedColor = username => exclusive.get(username)
 export const allRegularColors = username => unrestricted.has(username)
+export const hardClearCount = keys => roster.filter(color=>keys.includes('ladder:'+color+':hard')).length
+
+export function fighterUnlocked(username,color,keys,wins) {
+  if (allRegularColors(username)) return true
+  if (color==='brown') return !!username && hardClearCount(keys)>=5
+  if (color==='pink') return !!username && Number(wins)>=50
+  return true
+}
+
+export function hasSecondFatal(username,keys,color) {
+  return !!username && (allRegularColors(username) || !!forcedColor(username) || keys.includes('ladder:'+color+':hard'))
+}
+
 export function selectionColors(username, ownSlot=true) {
   const forced = ownSlot && forcedColor(username)
   return forced ? [forced] : [...regular]

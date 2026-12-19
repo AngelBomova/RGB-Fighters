@@ -779,14 +779,14 @@ io.on('connection', (socket) => {
     const isP1 = socket.id === match.p1.socketId;
     const playerUsername = isP1 ? match.p1.username : match.p2.username;
     const selectedCharacter = forcedColor(playerUsername) || character;
-    let outfit;
+    let loadout;
     const revision = socket.selectionRevision = (socket.selectionRevision || 0) + 1;
     try {
       if (!await unlockedFighter(socket.userId, playerUsername, selectedCharacter)) {
         socket.emit('match:error', { error: 'Fighter is locked' });
         return;
       }
-      outfit = await equipped(socket.userId, playerUsername, selectedCharacter);
+      loadout = await equipped(socket.userId, playerUsername, selectedCharacter);
     } catch (error) {
       console.error('Character validation failed', error);
       socket.emit('match:error', { error: 'Could not verify fighter unlock' });
@@ -794,12 +794,12 @@ io.on('connection', (socket) => {
     }
     if (match.started || activeMatches.get(matchId) !== match || socket.selectionRevision !== revision) return;
     if (isP1) {
-      match.p1Outfit = outfit;
+      match.p1Loadout = loadout;
       match.p1Char = selectedCharacter;
       match.p1Ready = true;
       if (match.p2.socketId) io.to(match.p2.socketId).emit('opponent:charSelected', { character: selectedCharacter, slot: 'p1' });
     } else {
-      match.p2Outfit = outfit;
+      match.p2Loadout = loadout;
       match.p2Char = selectedCharacter;
       match.p2Ready = true;
       if (match.p1.socketId) io.to(match.p1.socketId).emit('opponent:charSelected', { character: selectedCharacter, slot: 'p2' });

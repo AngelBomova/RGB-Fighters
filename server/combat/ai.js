@@ -2,8 +2,8 @@ import { books, fatalRange, uppercutLimit, airLimit } from './moves.js'
 import { nearest } from './arena.js'
 
 const skill = {
-  easy:   { delay:17, defense:.40, string:.36, escape:.10, error:.25, juggle:.30, fatal:.05 },
-  medium: { delay:11, defense:.66, string:.70, escape:.40, error:.12, juggle:.65, fatal:.20 },
+  easy:   { delay:17, defense:.40, string:.36, escape:.10, error:.25, juggle:.30, fatal:.20 },
+  medium: { delay:11, defense:.66, string:.70, escape:.40, error:.12, juggle:.65, fatal:.30 },
   hard:   { delay:6,  defense:.87, string:.91, escape:.74, error:.04, juggle:.92, fatal:.45 },
 }
 
@@ -18,14 +18,15 @@ export function planFinish(g,loser) {
   const actor=winners.sort((a,b)=>distance(a)-distance(b))[0]
   if (!actor) return
   const s=profile(actor)
-  actor.ai={fatal:g.random()<s.fatal,ready:g.tick+s.delay}
+  const roll=g.random()
+  actor.ai={fatal:roll<s.fatal,alternate:roll<s.fatal/2,ready:g.tick+s.delay}
 }
 
 function finishInput(g,p,q) {
   if (!p.ai || g.tick<p.ai.ready || p.action) return {}
   const range=p.ai.fatal?fatalRange:52
   if (Math.abs(p.x-q.x)>range) return {[p.x<q.x?'moveRight':'moveLeft']:true}
-  return p.ai.fatal?{block:true}:{attack1:!p.buffer.held.attack1}
+  return p.ai.fatal?{block:true,duck:p.ai.alternate}:{attack1:!p.buffer.held.attack1}
 }
 
 function read(g,p,q) {

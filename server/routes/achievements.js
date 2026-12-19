@@ -1,4 +1,4 @@
-import { selectionColors, allRegularColors, forcedColor } from '../combat/access.js';
+import { hasSecondFatal, fighterUnlocked, selectionColors, allRegularColors, forcedColor } from '../combat/access.js';
 import { allowedOutfit } from '../combat/cosmetics.js';
 import { roster } from '../combat/moves.js';
 import express from 'express';
@@ -56,8 +56,9 @@ async function inventory(userId) {
 }
 
 export async function equipped(userId,username,color) {
-  const outfits=await loadOutfits(userId,username,await inventory(userId));
-  return outfits[color];
+  const keys=await inventory(userId);
+  const outfits=await loadOutfits(userId,username,keys);
+  return {outfit:outfits[color],secondFatal:hasSecondFatal(username,keys,color)};
 }
 
 router.post('/outfit',verifyToken,async (req,res)=>{
@@ -83,7 +84,7 @@ router.post('/ladder', verifyToken, async (req, res) => {
     const color = String(req.body?.color || '').toLowerCase();
     const difficulty = String(req.body?.difficulty || '').toLowerCase();
 
-    if (!COLORS.has(color) || !DIFFICULTIES.has(difficulty)) {
+    if (!roster.includes(color) || !DIFFICULTIES.has(difficulty)) {
       return res.status(400).json({ error: 'Invalid ladder achievement' });
     }
 
@@ -98,12 +99,9 @@ router.post('/ladder', verifyToken, async (req, res) => {
 export async function unlockedFighter(userId, username, color) {
   if (!selectionColors(username).includes(color)) return false;
   if (allRegularColors(username) || (color !== 'brown' && color !== 'pink')) return true;
-  const { rows } = await pool.query('SELECT achievement_key FROM achievements WHERE user_id = $1', [userId]);
-  const keys = new Set([...defaultAchievementsForUsername(username), ...rows.map(r => r.achievement_key)]);
-  if (!OFFLINE_ACHIEVEMENTS.every(key => keys.has(key))) return false;
-  if (color === 'brown') return true;
+  if (color === 'brown') return fighterUnlocked(username,color,await inventory(userId),0);
   const stats = await pool.query('SELECT wins FROM users WHERE id = $1', [userId]);
-  return Number(stats.rows[0]?.wins) >= 50;
+  return fighterUnlocked(username,color,[],stats.rows[0]?.wins);
 }
 
 export { unlockAchievement };

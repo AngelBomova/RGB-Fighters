@@ -86,7 +86,10 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
     for (const path of ['match/end','match/state/'+matchId]) assert.equal((await post(path,fake)).status,404)
     const [[r1],[r2]]=await Promise.all(results)
     assert.ok(cinematic)
-    assert.ok([...streams[0].values()].some(s=>JSON.parse(s).phase==='fatal'))
+    const scenes=streams.map(stream=>[...stream.values()].filter(s=>JSON.parse(s).phase==='fatal'))
+    assert.ok(scenes[0].length>20)
+    assert.deepEqual(scenes[0],scenes[1])
+    assert.equal(JSON.parse(scenes[0][0]).fighters[1].health,0)
     assert.equal(r1.winner,true)
     assert.equal(r2.winner,false)
     assert.equal(r1.newElo,latency?1040:1020)
@@ -164,7 +167,7 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
       }
     }
     for (const [{state}] of await Promise.all(states))
-      for (const f of state.fighters) assert.equal(f.outfit.Hats,'crown')
+      for (const f of state.fighters) { assert.equal(f.outfit.Hats,'crown'); assert.equal(f.secondFatal,true) }
     for (const s of clients) s.disconnect()
   }
 })

@@ -2,6 +2,19 @@ import { fixedClock, step } from '../server/combat/match.js'
 import { queueInput } from '../server/combat/input.js'
 import { readActions } from './bindings.js'
 
+// Animate between authoritative keyframes without advancing combat or rewinding
+// the scene when several packets arrive together.
+export function fatalPlayback() {
+  let packet,received,remaining
+  return (state,now)=>{
+    if (state.phase!=='fatal') { packet=null; remaining=undefined; return state }
+    if (packet!==state) { packet=state; received=now }
+    const elapsed=Math.floor((now-received)*60/1000)
+    remaining=Math.max(1,Math.min(remaining ?? state.remaining,state.remaining-elapsed))
+    return {...state,remaining}
+  }
+}
+
 // Offline inputs feed the same 60 Hz match as the server. An online browser
 // only sends action changes and never advances a second copy of that match.
 export function gameDriver(game,match,refs,playSfx) {

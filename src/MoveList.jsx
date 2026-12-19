@@ -101,11 +101,17 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
     </p>}
     <div className="overflow-auto rounded-xl border" style={{maxHeight:'39vh'}} ref={panel}>
       {tab===3 && <div className="p-6 bg-slate-950 text-white">
-        <p className="text-xs font-bold tracking-widest text-red-400">FATAL ERROR</p>
+        <p className="text-xs font-bold tracking-widest text-red-400">FATAL ERROR I</p>
         <h3 className="text-2xl font-bold my-2">{rows[0].name}</h3>
         <p>During Checkmate, stand next to the dizzy opponent and hold Block
           <kbd className="mx-2 px-2 py-1 rounded bg-white text-slate-900">{label(binds.block,device)}</kbd>
           for {rows[0].hold/60} seconds.</p>
+        <p className="text-xs font-bold tracking-widest mt-6 text-red-400">FATAL ERROR II {p.secondFatal?'':'/ LOCKED'}</p>
+        <h3 className="text-2xl font-bold my-2">{rows[1].name}</h3>
+        {!p.secondFatal && <p className="text-amber-300">Win the Hard ladder with {p.color} while signed in to unlock.</p>}
+        <p>During Checkmate, stand close and hold Duck + Block
+          <kbd className="mx-2 px-2 py-1 rounded bg-white text-slate-900">{label(binds.duck,device)} + {label(binds.block,device)}</kbd>
+          for {rows[1].hold/60} seconds.</p>
         <h3 className="text-2xl font-bold mt-6 mb-2 text-sky-300">Second Chance</h3>
         <p>During Checkmate, tap Duck <kbd>{label(binds.duck,device)}</kbd> five times in two seconds.
           Your opponent returns with 1 HP and the clock resumes. Once per player per match.</p>

@@ -19,6 +19,7 @@ function spawn(g,entry,x,breakers=3) {
   const maxHealth=color==='rainbow'?150:color==='monochrome'?120:100
   const hex=(g.fighters.some(p=>p.color===color) && mirror[color]) || palette[color]
   const p={id:slot,team,color,outfit:entry.outfit,hex,originalHex:hex,username,dummy,level:aiDifficulty || g.config.difficulty,
+    secondFatal:!!entry.secondFatal || g.config.ai.includes(entry),
     human:g.config.humans.includes(entry),health:maxHealth,maxHealth,x,y:g.ground,grounded:true,
     walk:0,stride:0,vy:0,force:0,facing:team===1?1:-1,breakers,buffer:createBuffer(),
     status:{},cooldowns:{},flakes:[],action:null,stun:0,blockstun:0,juggle:0,down:0,
@@ -143,9 +144,17 @@ function control(g,p) {
   p.ducking=p.grounded && !!keys.duck
   p.blocking=!p.action && p.grounded && !!keys.block && !p.status.seal
   if (p.blocking) return
+  if (b.dropTaps?.length>=3 && p.grounded && p.y<g.ground && !p.action) {
+    p.buffer={...createBuffer(),held:keys}
+    p.y++
+    p.vy=2
+    p.grounded=p.ducking=false
+    p.drift=0
+    return
+  }
   if (b.jump && b.jump>=g.clock && !p.status.noJump && (p.grounded || (p.status.boost && !p.doubleJump))) {
     b.jump=0
-    if (p.ducking && p.y<g.ground) { p.y++; p.vy=2 }
+    if (!p.human && p.ducking && p.y<g.ground) { p.y++; p.vy=2 }
     else { p.doubleJump=!p.grounded; p.vy=-22 }
     p.grounded=p.ducking=false
   }
@@ -262,11 +271,13 @@ function checkFinish(g,playing) {
       return
     }
     const close=p.grounded && Math.abs(p.x-q.x)<=fatalRange && p.y===q.y
-    p.fatalHold=close && p.blocking && p.buffer.held.block ? p.fatalHold+1 : 0
+    const alternate=!!p.buffer.held.duck
+    p.fatalHold=close && p.blocking && p.buffer.held.block && (!alternate || p.secondFatal) ? p.fatalHold+1 : 0
     if (p.fatalHold) holding=true
     if (p.fatalHold<fatalHold) continue
     g.phase='fatal'
     g.fatal={actor:p.id,target:q.id,color:p.color}
+    if (alternate) g.fatal.variant=2
     g.remaining=fatalDuration
     g.shots=[]
     g.effects=[]
@@ -317,8 +328,17 @@ export function step(g,inputs={}) {
     const target=nearest(g,p)
     if (target && !p.action && !p.down && !p.juggle && target.x!==p.x) p.facing=Math.sign(target.x-p.x)
     if (p.human) {
+      if (!p.grounded || p.action || p.y>=g.ground) p.buffer.dropTaps=[]
       const changes=inputs[p.id]
       for (const keys of Array.isArray(changes)?changes:changes?[changes]:[]) {
+        if (g.phase==='fight' && p.grounded && p.y<g.ground && !p.action && !p.down &&
+            !p.stun && !p.blockstun && !p.breakTime && !p.status.freeze && !p.buffer.attacks.length &&
+            !Object.keys(keys).some(key=>key!=='duck' && keys[key])) {
+          if (keys.duck && !p.buffer.held.duck) {
+            const taps=(p.buffer.dropTaps || []).filter(t=>g.tick-t<=36)
+            p.buffer.dropTaps=[...taps,g.tick]
+          }
+        } else p.buffer.dropTaps=[]
         if (g.phase==='checkmate' && !p.usedChance && keys.duck && !p.buffer.held.duck && p.grounded && !p.action) {
           p.ducks=p.ducks.filter(t=>g.tick-t<=120)
           p.ducks.push(g.tick)
@@ -454,7 +474,7 @@ export function fixedClock(run) {
 export function snapshot(g) {
   const {tick,clock,time,phase,remaining,winner,rounds,shots,effects,stop}=g
   const fighters=g.fighters.map(f=>{
-    const copy={...f}
+    const copy={...f,health:f.dizzy?0:f.health}
     for (const key of ['ai','buffer','cooldowns','lastMove','originalHex']) delete copy[key]
     return copy
   })

@@ -13,7 +13,7 @@ export function createBuffer() {
 export function sample(p, keys, tick) {
   const b = p.buffer
   const prev = b.held
-  if (!keys.block) p.fatalHold=0
+  if (!keys.block || !!keys.duck!==!!prev.duck) p.fatalHold=0
   const dir = direction(keys,p.facing)
   if (keys.breaker && !prev.breaker) b.breaker = true
   if (keys.jump && !prev.jump) b.jump = tick + 5

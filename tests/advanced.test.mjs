@@ -5,6 +5,7 @@ import { books, roster } from '../server/combat/moves.js'
 import { resolve } from '../server/combat/hits.js'
 import { queueInput } from '../server/combat/input.js'
 import { stages } from '../server/combat/arena.js'
+import { fatalPlayback } from '../src/gameLogic.js'
 import { onlineConfig } from '../server/arena.js'
 import { readActions, DEFAULT_P1, DEFAULT_P1_CONTROLLER, commandText, migrate, upgradeController } from '../src/bindings.js'
 
@@ -233,7 +234,10 @@ test('every platform catches a falling fighter and permits dropping to a lower l
       assert.equal(p.y,l.y)
       assert.ok(p.grounded)
       if (p.y<g.ground) {
-        step(g,{p1:{duck:true,jump:true}})
+        for(let i=0;i<3;i++) {
+          step(g,{p1:{duck:true}})
+          if(i<2) { assert.equal(p.y,l.y); step(g,{p1:{}}) }
+        }
         assert.ok(p.y>l.y)
       }
     }
@@ -366,4 +370,44 @@ test('Gale outpushes a full shotgun hit and Stone peak reaches the wider edge',(
   strike(p,books.gray.specials[2])
   step(g)
   assert.equal(q.health,94)
+})
+
+test('Three neutral taps require an upper platform, releases and a short window',()=>{
+  for(const mode of ['base','held','block','moveRight','attack1','slow','interrupted']) {
+    const {p,g}=setup('red',760)
+    p.x=320
+    const y=p.y=mode==='base'?g.ground:g.platforms[0].y
+    for(let i=0;i<3;i++) {
+      const keys={duck:true}
+      if(['block','moveRight','attack1'].includes(mode)) keys[mode]=true
+      step(g,{p1:keys})
+      if(mode!=='held') step(g,{p1:mode==='interrupted'?{block:true}:{}})
+      if(mode==='slow') run(g,22)
+    }
+    assert.equal(p.y,y,mode)
+  }
+})
+
+test('Gray can be interrupted at every stage of Orbit hammer',()=>{
+  const move=books.gray.specials.find(m=>m.id==='grayhammer')
+  for(const frame of [1,move.startup,move.total]) {
+    const {p,q,g}=setup('gray')
+    strike(p,move)
+    p.action.frame=frame
+    resolve(g,[{p:q,q:p,m:books.blue.normals[1]}])
+    assert.equal(p.health,97)
+    assert.equal(p.action,null)
+  }
+})
+
+test('Remote Fatal Error advances through gaps without mutating or rewinding snapshots',()=>{
+  const play=fatalPlayback()
+  const first={phase:'fatal',remaining:300,fatal:{actor:'p2',target:'p1',variant:2}}
+  assert.equal(play(first,0).remaining,300)
+  assert.equal(play(first,200).remaining,288)
+  assert.equal(play({...first,remaining:294},201).remaining,288)
+  assert.equal(play({...first,remaining:282},202).remaining,282)
+  assert.equal(first.remaining,300)
+  play({phase:'over'},203)
+  assert.equal(play(first,204).remaining,300)
 })

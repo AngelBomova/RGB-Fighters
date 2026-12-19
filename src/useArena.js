@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { createMatch, newRound, practiceFatal } from '../server/combat/match.js'
-import { gameDriver } from './gameLogic.js'
+import { hasSecondFatal } from '../server/combat/access.js'
+import { gameDriver, fatalPlayback } from './gameLogic.js'
 import { render } from './render.js'
 import classic from './assets/Background1.png'
 import recursion from './assets/Background2.png'
@@ -20,6 +21,7 @@ export function useArena(enabled,config,restart,refs,events) {
     const canvas=canvasRef.current
     const game=createMatch({...config,humans:config.humans.map(entry=>({
       ...entry,outfit:events.outfits[entry.color],
+      secondFatal:hasSecondFatal(events.username,events.achievements,entry.color),
     }))})
     const match=onlineMatchRef.current
     const image=new Image()
@@ -40,6 +42,7 @@ export function useArena(enabled,config,restart,refs,events) {
       capture()
     }
     practiceRefreshRef.current=(drill=false)=>drill?practiceFatal(game):newRound(game,true)
+    const playback=fatalPlayback()
     const loop=now=>{
       const dt=last===undefined?0:now-last
       last=now
@@ -52,7 +55,7 @@ export function useArena(enabled,config,restart,refs,events) {
           previous=state.phase
           display(state)
         }
-        render(canvas,state,game.platforms,image,config.practiceDummy?trainingRef.current:null)
+        render(canvas,match?playback(state,now):state,game.platforms,image,config.practiceDummy?trainingRef.current:null)
       }
       request=requestAnimationFrame(loop)
     }

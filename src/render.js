@@ -245,9 +245,10 @@ function hud(ctx,g,p,index) {
   ctx.fillStyle='#111827';ctx.font='900 13px Arial'
   ctx.fillText(name+'  ·  '+(p.username || (p.dummy?'Dummy':p.id.toUpperCase())),x+8,y+16,147)
   ctx.textAlign='right'
-  ctx.fillText(Math.max(0,p.health)+' HP',x+212,y+16)
+  const hp=p.dizzy?0:Math.max(0,p.health)
+  ctx.fillText(hp+' HP',x+212,y+16)
   ctx.textAlign='left'
-  const w=Math.round(Math.max(0,p.health/p.maxHealth)*204)
+  const w=Math.round(hp/p.maxHealth*204)
   const start=x+8+(right?204-w:0)
   ctx.fillStyle='#475569';ctx.fillRect(x+8,y+22,204,19)
   for (let i=0;i<194;i+=9) line(ctx,[[x+8+i,y+41],[x+17+i,y+22]],'#64748b',3)

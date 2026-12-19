@@ -6,7 +6,7 @@ export function onlineConfig(match) {
   const humans=[], ai=[]
   for (const slot of team?['p1','p2','e1','e2']:['p1','p2']) {
     const player=match[slot] || match.players[slot==='e1'?2:3]
-    const entry={slot,outfit:match[slot+'Outfit'],username:player.username,color:match[slot+'Char'],
+    const entry={slot,...match[slot+'Loadout'],username:player.username,color:match[slot+'Char'],
       team:team?player.team:slot==='p1'?1:2,aiDifficulty:match.botDifficulty || 'medium'}
     ;(player.bot?ai:humans).push(entry)
   }
@@ -18,6 +18,7 @@ export function startArena(match,broadcast,complete) {
   const g=createMatch(onlineConfig(match))
   const queues={p1:[],p2:[]}
   let last=performance.now()
+  let lastFatalTick=-1
   let sentPhase=''
   const advance=fixedClock(()=>{
     if (g.phase==='over') return
@@ -29,8 +30,13 @@ export function startArena(match,broadcast,complete) {
     last=now
     if (g.tick===match.lastTick) return
     match.lastTick=g.tick
+    // Both screens use the same reliable timeline, including the opening pose.
+    if (g.phase==='fatal') {
+      if (sentPhase==='fatal' && g.tick-lastFatalTick<6) return
+      lastFatalTick=g.tick
+    }
     const state=snapshot(g)
-    broadcast(state,state.phase!==sentPhase || state.sounds.length>0 || g.tick%30===0)
+    broadcast(state,state.phase==='fatal' || state.phase!==sentPhase || state.sounds.length>0 || g.tick%30===0)
     sentPhase=state.phase
     if (g.phase==='over') {
       clearInterval(timer)

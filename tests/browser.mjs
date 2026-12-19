@@ -130,7 +130,7 @@ try {
   await run("window.checkLabels=[];const hud=document.querySelector('canvas').getContext('2d');const drawLabel=hud.fillText.bind(hud);hud.fillText=(...a)=>{checkLabels.push(a[0]);drawLabel(...a)}")
   await wait(200)
   await capture('checkmate')
-  assert.ok(await run("checkLabels.includes('CHECKMATE') && !checkLabels.some(s=>/FATAL ERROR|HOLD BLOCK|MOVE CLOSER/.test(s))"))
+  assert.ok(await run("checkLabels.includes('CHECKMATE') && checkLabels.includes('0 HP') && !checkLabels.some(s=>/FATAL ERROR|HOLD BLOCK|MOVE CLOSER/.test(s))"))
   await press('i',true)
   await press('i',false)
   await wait(450)
@@ -163,7 +163,12 @@ try {
   assert.ok(await run("document.body.innerText.includes('L2')"))
   await tap(15)
   assert.ok(await run("document.body.innerText.includes('Cartwheel')"))
-  await tap(9)
+  await run("pad.id='Xbox'")
+  await tap(1)
+  assert.ok(await run("!document.querySelector('[role=dialog]')"))
+  await click('Settings')
+  await tap(1)
+  assert.ok(await run("!document.body.innerText.includes('Keyboard + Audio')"))
   await click('Exit')
 
   for (const name of ['Practice','Black','Yellow','Recursion']) await click(name)
@@ -269,20 +274,21 @@ try {
     champion.height=480
     const canvas=document.createElement('canvas')
     const sheet=document.createElement('canvas')
-    sheet.width=1200; sheet.height=14*135
+    sheet.width=1200; sheet.height=28*135
     const ctx=sheet.getContext('2d')
-    for(const [row,color] of roster.entries()){
-      const game=createMatch({practiceDummy:true,humans:[{slot:'p1',team:1,color}],ai:[{slot:'dummy',team:2,color:color==='blue'?'red':color==='brown'?'brown':'blue',dummy:true}]})
+    for(const duck of [false,true]) for(const [row,color] of roster.entries()){
+      const game=createMatch({practiceDummy:true,humans:[{slot:'p1',team:1,color,secondFatal:true}],ai:[{slot:'dummy',team:2,color:color==='blue'?'red':color==='brown'?'brown':'blue',dummy:true}]})
       drawChampion(champion,game.fighters[0],0)
       const start=champion.toDataURL()
       drawChampion(champion,game.fighters[0],15)
       if(start===champion.toDataURL()) throw Error('Static champion '+color)
       practiceFatal(game)
-      for(let i=0;i<180;i++)step(game,{p1:{block:true}})
+      for(let i=0;i<180;i++)step(game,{p1:{block:true,duck}})
+      if(!game.fatal || (game.fatal.variant===2)!==duck) throw Error('Missing finisher '+color)
       let col=0
       for(let i=0;i<352;i++) {
         if(i%12===0 || [88,128,180,218,346].includes(i)) render(canvas,snapshot(game),game.platforms,{},null)
-        if([88,128,180,218,346].includes(i))ctx.drawImage(canvas,240*col++,135*row,240,135)
+        if([88,128,180,218,346].includes(i))ctx.drawImage(canvas,240*col++,135*(row+(duck?14:0)),240,135)
         step(game)
       }
     }

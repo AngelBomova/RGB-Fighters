@@ -251,6 +251,11 @@ export function renderFatal(c,g,drawFighter,paint) {
   const step=phase(30,83)
   const recoil=pulse(88,102,135)
   const scatter=[B,'#c6d6e7','#687998']
+  if (g.fatal.variant===2) {
+    alternateFatal(c,t,p.color,A,B)
+    c.restore()
+    return
+  }
   switch (p.color) {
     case 'red': {
       const x=dash(309-122*step,687,88)
@@ -458,4 +463,296 @@ export function renderFatal(c,g,drawFighter,paint) {
     }
   }
   c.restore()
+}
+
+// The second set uses the same five-second simulation clock and mirrored stage.
+function alternateFatal(c,t,kind,A,B) {
+  const phase=(a,b)=>ease((t-a)/(b-a))
+  const pulse=(a,b,d)=>phase(a,b)-phase(b,d)
+  const hero=(x,opt={})=>actor(c,x,1,A,t,opt)
+  const victim=(opt={})=>actor(c,560,-1,B,t,opt)
+  const chips=(x,y,start,n=55)=>burst(c,x,y,t-start,[B,bone,'#e34862'],n)
+  const transform=(x,y,angle,sx,sy,draw)=>{
+    c.save()
+    c.translate(x,y)
+    c.rotate(angle)
+    c.scale(sx,sy)
+    draw()
+    c.restore()
+  }
+  const fall=(start,opts={})=>{
+    const u=phase(start,start+32)
+    transform(560,floor,u*1.47,1,1,()=>actor(c,0,-1,B,t,{...opts,dy:-floor}))
+  }
+  const heart=(x,y)=>{
+    const beat=1+.12*Math.sin(t*.4)
+    transform(x,y,0,beat,beat,()=>{
+      glow(c,0,0,40,'#ff225599')
+      for(const d of [-1,1]) orb(c,d*7,-5,9,'#fc3156')
+      polygon(c,'#fc3156',[-16,-3],[16,-3],[0,17])
+      orb(c,-8,-8,3,'#ffa2b7')
+    })
+  }
+  const approach=310+139*phase(26,78)
+  switch(kind) {
+    case 'red': {
+      const cut=phase(145,172),open=phase(171,224)
+      for(const d of [-1,1]) transform(560+d*80*open,390,-d*1.45*open,1,1,()=>{
+        c.beginPath(); c.rect(d<0?-130:0,-260,130,300); c.clip()
+        actor(c,0,-1,B,t,{dy:-390})
+        if(t>=92) orb(c,-5,-184,15,'#030510')
+      })
+      const x=310+137*phase(100,140)
+      hero(x,{hand:[100,-184+100*phase(95,123)-138*phase(123,145)+149*cut],crouch:50*cut})
+      if(t>43 && t<116) {
+        const u=410+370*phase(68,113)
+        flames(c,u,206,t,.65);orb(c,u,206,14,'#ffeb80')
+      }
+      chips(555,206,92)
+      if(t>=141 && t<184) {
+        stroke(c,'#ff4028',16,[560,138],[560,141+247*cut])
+        stroke(c,'#fff4af',4,[560,138],[560,141+247*cut])
+      }
+      chips(560,295,172)
+      break
+    }
+    case 'blue': {
+      const freeze=phase(52,119),upper=pulse(148,177,222)
+      hero(approach,{crouch:26*pulse(120,148,175),hand:[100,-111-126*upper]})
+      if(t<170) {
+        victim({opacity:1-freeze})
+        c.save(); c.globalAlpha=freeze
+        for(const [y,r] of [[338,54],[260,40],[200,29]]) orb(c,560,y,r,'#e3f8ff')
+        for(const d of [-1,1]) {
+          stroke(c,'#975333',6,[560+d*34,260],[560+d*76,229])
+          orb(c,560+d*11,194,4,'#142035')
+        }
+        polygon(c,'#fb8526',[560,201],[560,210],[522,209])
+        for(let i=0;i<3;i++) orb(c,555,240+i*19,5,'#142035')
+        stroke(c,'#2898fa',12,[532,225],[590,225],[600,254])
+        c.restore()
+      }
+      for(let i=0;i<3;i++) burst(c,560,195+i*75,t-170,[ice,'white','#3aaaff'],62,1.2)
+      break
+    }
+    case 'green': {
+      const drain=phase(83,216),lift=pulse(70,101,230)
+      fall(223,{dy:-38*lift,opacity:1-drain})
+      if(drain) {
+        c.save();c.globalAlpha=drain
+        transform(560,390-38*lift,1.45*phase(223,251),1-.34*drain,1-.21*drain,
+          ()=>actor(c,0,-1,bone,t,{skeleton:true,dy:-390}))
+        c.restore()
+      }
+      hero(approach,{hand:[109,-162-38*lift+44*phase(215,245)]})
+      if(t>76 && t<225) for(let i=0;i<28;i++) {
+        const u=(t*.018+i/28)%1,x=550-103*u,y=249-42*Math.sin(u*Math.PI)+13*Math.sin(i+t*.1)
+        glow(c,x,y,19,'#36ff85');orb(c,x,y,3,'#cdffb8')
+      }
+      glow(c,447,265,105,'#3aff8688')
+      stroke(c,'#10271b',11,[388,130],[504,130])
+      stroke(c,'#62ff94',7,[388,130],[400+104*drain,130])
+      break
+    }
+    case 'black': {
+      const pull=phase(197,233),jab=Math.sin(t*.85)
+      fall(208)
+      const holes=Math.floor(20*phase(69,171))
+      for(let i=0;i<holes && t<212;i++) orb(c,553+i*13%15,228+i*23%86,6,'#000')
+      const hit=t>65 && t<174
+      const x=approach-48*pull,hx=x+(hit?82+30*jab:110-48*pull),hy=hit?260+43*Math.sin(t*.21):259-92*pull
+      if(hit) {
+        limb(c,A,16,[435,242],[466,284],[529-27*jab,276-32*Math.sin(t*.21)])
+        if(jab>.6) glow(c,hx,hy,28,'#fff')
+      }
+      hero(x,{hand:[hx-x,hy-floor]})
+      chips(560,257,198)
+      if(t>=198) heart(hx,hy-12)
+      break
+    }
+    case 'white': {
+      const pull=phase(85,124),x=approach-96*pull
+      if(t<206) victim({noHead:t>=86})
+      hero(x,{hand:[103,-170-61*pull]})
+      if(t>=86) {
+        const hx=x+103,hy=204-61*pull
+        for(let i=0;i<11;i++) orb(c,hx+7*Math.sin(i*.41+t*.1),hy+24+i*8,6,bone)
+        head(c,hx,hy,B,-1);skull(c,hx,hy)
+      }
+      chips(554,218,86)
+      for(let i=0;i<3;i++) {
+        const u=phase(143+i*16,174+i*16)
+        if(u>0 && u<1) {
+          const bx=365+195*u,by=268+i*17
+          glow(c,bx,by,43,'#fff');orb(c,bx,by,12,'white')
+        }
+        chips(560,268+i*17,174+i*16,i===2?112:19)
+      }
+      break
+    }
+    case 'purple': {
+      const pull=phase(86,117),stab=phase(132,153),kick=pulse(180,202,232)
+      const x=550-69*pull+70*stab,y=273-70*stab
+      fall(201,{ribs:t>=65})
+      hero(approach,{kick,hand:[x-approach-35*phase(155,179),y-floor+79*phase(155,179)]})
+      if(t>=86 && t<211) for(const d of [-1,1])
+        stroke(c,bone,6,[x-29,y+d*14],[x-10,y+d*10],[x+9,y+d*6])
+      chips(552,270,86);chips(552,204,153,27);chips(680,386,231)
+      break
+    }
+    case 'yellow': {
+      const hook=phase(49,86),pull=phase(109,168)
+      const x=338+217*hook-170*pull
+      hero(270,{hand:[68,-180+46*pull]})
+      transform(560,390,0,1+pull*.7,1-.94*pull,()=>actor(c,0,-1,B,t,{dy:-390}))
+      if(t>=109) actor(c,x,-1,bone,t,{skeleton:true,opacity:phase(109,128),dy:-20*Math.sin(pull*Math.PI)})
+      stroke(c,'#d99422',6,[338,210+46*pull],[x,206])
+      polygon(c,'#ffea8d',[x-15,196],[x+18,206],[x-15,216])
+      chips(554,206,86);chips(560,375,164)
+      break
+    }
+    case 'orange': {
+      const insert=phase(114,162),x=310+138*insert
+      const recoil=pulse(75,78,90)+pulse(190,194,210)
+      fall(206,{noHead:t>=191})
+      if(t>=76 && t<210) orb(c,560,277,19,'#050811')
+      const hand=[x+27+71*insert-15*recoil,277+72*insert]
+      hero(x,{hand:[hand[0]-x,hand[1]-390]})
+      drawScattergun(c,hand,[x+164-53*insert-16*recoil,277-9*insert],recoil>.45)
+      chips(560,277,76);chips(560,210,191)
+      flyingHead(c,555,206,B,t-191,4,-10)
+      break
+    }
+    case 'gray': {
+      const wind=pulse(38,103,225),age=Math.min(t,205)
+      hero(300,{raise:wind})
+      if(t<101) victim({dy:-78*wind,split:wind*.65})
+      if(wind) for(let i=0;i<29;i++) {
+        const a=t*.19+i*.8,r=(38+i*5)*wind
+        c.beginPath()
+        c.ellipse(560,381-i*10,r,15,.04*Math.sin(i),a,a+4)
+        c.strokeStyle=i%2?'#e3f3ff88':'#a6b7da66';c.lineWidth=5;c.stroke()
+      }
+      chips(560,212,101)
+      if(t>=101) for(let i=0;i<31;i++) {
+        const a=age*.13+i*2.4,r=60+i*43%106
+        const x=560+r*Math.cos(a),y=Math.min(380,120+i*59%182+26*Math.sin(a)+.24*Math.max(0,t-205)**2)
+        transform(x,y,age*.21+i,1,1,()=>{
+          if(i===0) heart(0,0)
+          else if(i===1) {
+            for(let j=0;j<9;j++) orb(c,j%3*10-10,Math.floor(j/3)*8-8,8,j%2?'#ffa6b9':'#de6286')
+          } else if(i===2) skull(c,0,0)
+          else {
+            stroke(c,i%3?bone:B,i%3?6:14,[-12,0],[12,0])
+            for(const d of [-1,1]) orb(c,d*12,0,5,bone)
+          }
+        })
+      }
+      break
+    }
+    case 'brown': {
+      const merge=phase(45,98),lift=phase(142,188)
+      hero(300+260*merge,{opacity:1-merge})
+      victim({noHead:t>=142,armGone:t>=110})
+      glow(c,560,251,132,'rgba(233,151,71,'+pulse(75,98,125)+')')
+      if(t>=110) {
+        const x=555-89*lift,y=206-68*lift
+        limb(c,B,18,[560,242],[510,237-47*lift],[x,y+16])
+        if(t>=142) {
+          head(c,555,206,A)
+          head(c,x,y,B,-1)
+        }
+      }
+      chips(555,208,142,24)
+      break
+    }
+    case 'pink': {
+      const grip=phase(55,94),tear=phase(117,158),slam=phase(183,205)
+      const tug=Math.sin(t*.45)*6*pulse(88,107,137)
+      const gap=100+99*tear+tug
+      for(const d of [-1,1]) {
+        const x=560+d*gap
+        const handY=284+102*grip-112*tear+101*slam
+        actor(c,x,-d,A,t,{opacity:d===1?phase(33,66):1,hand:[55,handY-floor],crouch:44*grip-41*tear+43*slam})
+        if(t<205) transform(x-d*55,390-112*tear+101*slam,-d*1.5*slam,1,1,()=>{
+          c.translate(-45*d,0)
+          c.beginPath();c.rect(d<0?-120:0,-240,120,270);c.clip()
+          actor(c,0,-1,B,t,{dy:-390})
+        })
+        chips(x-d*100,378,205,103)
+      }
+      burst(c,660,265,t-37,['#fe67b8','white'],48,.6)
+      chips(560,279,118)
+      break
+    }
+    case 'transparent': {
+      const size=1+1.29*phase(32,100),up=pulse(94,144,170),down=phase(163,170)
+      const footY=390-257*up
+      transform(560,390,0,1+1.35*down,1-.96*down,()=>actor(c,0,-1,B,t,{dy:-390}))
+      c.save()
+      c.globalAlpha=.8
+      transform(326,390,0,size,size,()=>actor(c,0,1,A,t,{noLegs:true,dy:-390,crouch:49*phase(32,100)}))
+      const hip=[326,390-size*(88-49*phase(32,100))]
+      limb(c,A,22*size,hip,[261,319],[213,390])
+      limb(c,A,22*size,hip,[410+28*up,316-215*up],[540,footY-25],[605,footY-25])
+      c.restore()
+      chips(564,389,170,90)
+      break
+    }
+    case 'monochrome': {
+      const morph=pulse(35,80,255)
+      const bear=phase(35,80)-phase(211,252)
+      const maul=pulse(89,112,207)
+      const lunge=maul*Math.sin(t*.28)
+      hero(approach,{opacity:1-bear,crouch:42*morph})
+      fall(164,{lean:lunge*17})
+      if(bear>0) transform(approach-60,390,0,bear,bear,()=>{
+        const fur='#414859',snout='#acb4bc'
+        const hx=99+28*maul+19*lunge,hy=-192+40*maul+16*lunge
+        for(const d of [-1,1]) limb(c,fur,43,[0,-99],[48*d,-53],[56*d,0])
+        orb(c,0,-118,85,fur);orb(c,25,-115,57,'#626c7c')
+        limb(c,fur,62,[0,-155],[hx,hy])
+        for(const d of [-1,1]) orb(c,hx+d*31,hy-34,16,fur)
+        orb(c,hx,hy,51,fur);orb(c,hx+34,hy+15,27,snout);orb(c,hx+52,hy+6,11,'#05070c')
+        orb(c,hx+23,hy-14,5,'#fff')
+        for(const d of [-1,1]) {
+          const y=-120+59*lunge*d,x=129+48*maul
+          limb(c,fur,31,[d*28,-150],[78,y-22],[x,y])
+          for(let i=-1;i<=1;i++) polygon(c,bone,[x,y+i*9-4],[x+24,y+i*9+9],[x,y+i*9+4])
+        }
+      })
+      for(let i=0;i<5;i++) chips(559,223+i*22,96+i*18,24)
+      break
+    }
+    case 'rainbow': {
+      // Reverse the beam and the same fragment trajectories before the throw.
+      const clock=t<113?t:226-t
+      const beam=ease((clock-33)/31)
+      const grab=phase(167,195),flight=phase(196,227),slide=phase(240,282)
+      hero(300+150*grab,{hand:[92+18*grab,-133-36*grab+51*flight]})
+      if(clock>=82) burst(c,560,262,clock-82,prism,140,1.3)
+      else if(t<196) {
+        victim({dy:-45*grab})
+        if(beam) {
+          for(let i=0;i<6;i++) stroke(c,prism[i],7,[392,245+i*6],[392+167*beam,244+i*6])
+          glow(c,554,270,140,prism[Math.floor(clock/4)%6]+'cc')
+          actor(c,560,-1,A,t,{opacity:beam})
+        }
+      } else {
+        const zoom=1+1.53*flight
+        transform(560-110*flight,390+278*flight+405*slide,-.24*Math.sin(flight*Math.PI),zoom,zoom,
+          ()=>actor(c,0,-1,B,t,{dy:-390,noHead:t>=232,hand:[89,-170]}))
+        chips(440,204,232,125)
+      }
+      if(t>112 && t<165) for(const x of [390,453])
+        polygon(c,'#ffffffcd',[x,97],[x+51,66],[x+51,128])
+      if(t>=227) for(let i=0;i<17;i++) {
+        const a=i*2.4,r=130+(i*47)%330
+        const pt=(v,b)=>[450+v*Math.cos(a+b),235+v*Math.sin(a+b)]
+        stroke(c,'#e2faffcb',1+i%3,[450,235],pt(63,0),pt(105,.14),pt(r,0))
+        stroke(c,'#c7ebffaa',1,pt(105,.14),pt(182,.49))
+      }
+      break
+    }
+  }
 }
