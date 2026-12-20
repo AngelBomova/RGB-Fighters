@@ -140,7 +140,7 @@ test('breakers require a combo, consume one edge and persist between rounds',()=
   assert.equal(q.breakers,3)
   for(let i=2;i>=0;i--) {
     step(g,{p2:{}})
-    resolve(g,[{p,q,m:books.red.normals.D1}])
+    resolve(g,[{p,q,m:books.red.normals.D2}])
     step(g,{p2:{breaker:true}})
     assert.equal(q.breakers,i)
     assert.ok(!q.juggle && !q.stun && !q.combo && !p.counter)
@@ -153,7 +153,7 @@ test('breakers require a combo, consume one edge and persist between rounds',()=
   assert.equal(g.fighters[1].breakers,0)
 })
 test('Checkmate ends on the first hit or timeout and plays a normal victory',()=>{
-  for(const attack of ['1','D1','B4','BF2',null]) {
+  for(const attack of ['1','D2','B4','BF2',null]) {
     const {g,p,q}=duel()
     g.rounds[0]=1
     q.health=0
@@ -183,9 +183,9 @@ test('Checkmate ends on the first hit or timeout and plays a normal victory',()=
   }
 })
 
-test('D1 can only connect twice in one chain even with intervening moves and team assists',()=>{
+test('D2 can only connect twice in one chain even with intervening moves and team assists',()=>{
   const {g,p,q}=duel()
-  const upper=books.red.normals.D1
+  const upper=books.red.normals.D2
   const jab=books.red.normals[1]
   for (const m of [upper,jab,upper,jab]) resolve(g,[{p,q,m}])
   assert.equal(q.combo.uppercuts,2)
@@ -213,14 +213,14 @@ test('third uppercut animates through a falling opponent and the next combo gets
   const {g,p,q}=duel()
   let starts=0
   for (let i=0;i<180;i++) {
-    step(g,{p1:[0,16,60].includes(i)?key('D1'):{}})
+    step(g,{p1:[0,16,60].includes(i)?key('D2'):{}})
     if (p.action?.frame===1) starts++
     if (starts===3 && p.action) assert.equal(p.action.contact,undefined)
   }
   assert.equal(starts,3)
   assert.equal(q.health,78)
   assert.ok(!q.combo && q.grounded)
-  step(g,{p1:key('D1')})
+  step(g,{p1:key('D2')})
   advance(g,11)
   assert.equal(q.combo.uppercuts,1)
 })
@@ -290,7 +290,7 @@ test('exclusive accounts, regular access and guest slots have distinct selection
 test('six-frame poke beats every other attack, new jab range and held directional strings',()=>{
   for (const color of roster) {
     const b=books[color]
-    const poke=b.normals.D1.launch?'D2':'D1'
+    const poke='D1'
     assert.equal(b.normals[poke].startup,6)
     for (const m of [...Object.values(b.normals),...b.specials,...b.strings.flatMap(r=>r.hits)]) {
       assert.ok(Number.isInteger(m.damage))
@@ -340,7 +340,7 @@ test('Shared commands are intentional and each launcher allows an air catch',()=
 })
 
 test('attacks of three or less never chip, larger hits deal whole nonlethal chip',()=>{
-  for (const m of [books.red.normals.D2,books.red.normals[1],books.blue.specials[2],books.yellow.specials[0],books.red.normals.F1,books.red.normals.D1,books.red.specials[0]]) {
+  for (const m of [books.red.normals.D1,books.red.normals[1],books.blue.specials[2],books.yellow.specials[0],books.red.normals.F1,books.red.normals.D2,books.red.specials[0]]) {
     const {p,q,g}=duel()
     q.blocking=true
     for (let i=1;i<=120;i++) {
@@ -433,7 +433,7 @@ test('camera fits highest jumps and launches above every stage while preserving 
     p.x=l.x+l.width/2-22
     q.x=p.x+44
     p.y=q.y=l.y
-    step(g,launch?{p1:key('D1')}:{p2:{jump:true}})
+    step(g,launch?{p1:key('D2')}:{p2:{jump:true}})
     let peak=q.y
     for(let i=0;i<95;i++) {
       step(g)
@@ -471,12 +471,12 @@ test('Gray can walk through hammer swings, and Monochrome deals throw damage on 
   }
 })
 
-test('early, mid-flight and late D1 follow-ups connect under platforms across all stages',()=>{
+test('early, mid-flight and late D2 follow-ups connect under platforms across all stages',()=>{
   for (const stage in stages) for (const delay of [0,8,16,22,28,34]) {
     const {g,p,q}=duel('red',43,stage)
     p.x=410
     q.x=453
-    step(g,{p1:key('D1')})
+    step(g,{p1:key('D2')})
     step(g,{p1:{}})
     advance(g,10+delay)
     step(g,{p1:key('1')})
@@ -488,7 +488,7 @@ test('early, mid-flight and late D1 follow-ups connect under platforms across al
 test('an uppercut starts a 12-contact air chain, scales per hit and forces a landing',()=>{
   const {g,p,q}=duel()
   for(let i=0;i<185;i++) {
-    step(g,{p1:i===0?key('D1'):i>11 && i%5===0?key('1'):{}})
+    step(g,{p1:i===0?key('D2'):i>11 && i%5===0?key('1'):{}})
   }
   assert.equal(p.counter.hits,12)
   assert.equal(p.counter.damage,25)
@@ -575,7 +575,7 @@ test('all forward throws beat guard, carry forward and deal one landing hit',()=
 })
 
 test('neutral duck evades high uppercuts and throws, crouch block loses to throws',()=>{
-  for (const attack of [{throw:true},key('D1')]) {
+  for (const attack of [{throw:true},key('D2')]) {
     const {g,q}=duel()
     step(g,{p1:attack,p2:{duck:true}})
     advance(g,70)
@@ -588,7 +588,7 @@ test('neutral duck evades high uppercuts and throws, crouch block loses to throw
 })
 
 test('grounded stun and freeze allow a throw and the counter includes landing damage',()=>{
-  for (const move of [books.red.normals.D2,books.blue.specials[0]]) {
+  for (const move of [books.red.normals.D1,books.blue.specials[0]]) {
     const {g,p,q}=duel()
     resolve(g,[{p,q,m:move}])
     assert.ok(q.stun || q.status.freeze)
@@ -626,7 +626,7 @@ test('matched 50/50 endings require opposite guards after the same blocked opene
 
 test('breakers move apart over time and preserve height on activation',()=>{
   const {g,p,q}=duel()
-  resolve(g,[{p,q,m:books.red.normals.D1}])
+  resolve(g,[{p,q,m:books.red.normals.D2}])
   advance(g,10)
   const {x,y}=q
   step(g,{p2:{breaker:true}})

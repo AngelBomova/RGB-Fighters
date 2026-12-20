@@ -20,6 +20,7 @@ const allowSocketOrigin = (origin, callback) => {
   const allowed =
     !origin ||
     origin === configuredFrontendUrl ||
+    (configuredFrontendUrl === 'https://rgbfighters.com' && origin === 'https://www.rgbfighters.com') ||
     /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
 
   callback(null, allowed);

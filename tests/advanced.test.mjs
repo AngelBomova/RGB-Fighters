@@ -57,7 +57,7 @@ test('reject stale motions and nonboolean remote fields, keep short taps',()=>{
 })
 
 test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
-  for (const k of ['1','F2','B4','F4','D1']) for (const block of [false,true]) {
+  for (const k of ['1','F2','B4','F4','D2']) for (const block of [false,true]) {
     const {p,q,g}=setup()
     const m=books.red.normals[k]
     strike(p,m)
@@ -74,7 +74,7 @@ test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
     assert.equal(b-a,block?m.block:m.hit,k)
   }
   const {g,p,q}=setup('red',400)
-  step(g,{p1:{duck:true,attack1:true}})
+  step(g,{p1:{duck:true,attack2:true}})
   run(g,21)
   assert.ok(p.action && !p.action.contact)
   q.x=145
@@ -95,7 +95,7 @@ test('late confirmation cancels jab into dash and an air follow-up scales',()=>{
   assert.equal(q.combo.hits,2)
   assert.equal(q.health,94)
   run(g,20)
-  step(g,{p1:{duck:true,attack1:true},p2:{block:true,jump:true,attack1:true}})
+  step(g,{p1:{duck:true,attack2:true},p2:{block:true,jump:true,attack1:true}})
   run(g,26)
   assert.equal(q.juggle,2)
   assert.equal(p.counter.hits,3)
@@ -142,14 +142,14 @@ test('held buttons cannot repeat jumps, breakers, attacks or stale fireballs',()
   run(g,200)
   assert.equal(q.health,95)
   assert.equal(g.shots.length,0)
-  resolve(g,[{p,q,m:books.red.normals.D1}])
+  resolve(g,[{p,q,m:books.red.normals.D2}])
   step(g)
   assert.equal(q.breakers,3)
   step(g,{p2:{}})
   step(g,{p2:{breaker:true}})
   assert.equal(q.breakers,2)
   run(g,40)
-  resolve(g,[{p,q,m:books.red.normals.D1}])
+  resolve(g,[{p,q,m:books.red.normals.D2}])
   step(g)
   assert.equal(q.breakers,2)
 })
@@ -300,7 +300,7 @@ test('corner pressure gives the defender a gap and pushes the attacker back',()=
 test('twelfth airborne contact forces a landing and a single wake-up',()=>{
   const {g,p,q}=setup()
   for (let i=0;i<12;i++) {
-    resolve(g,[{p,q,m:i<2?books.red.normals.D1:books.red.normals[1]}])
+    resolve(g,[{p,q,m:i<2?books.red.normals.D2:books.red.normals[1]}])
     run(g,g.stop+2)
   }
   assert.ok(q.protect && q.vy>0)
@@ -410,4 +410,13 @@ test('Remote Fatal Error advances through gaps without mutating or rewinding sna
   assert.equal(first.remaining,300)
   play({phase:'over'},203)
   assert.equal(play(first,204).remaining,300)
+})
+
+test('Every fighter uses down + O for uppercut and down + I for poke',()=>{
+  for(const color of roster) for(const [key,pose] of [['o','upper'],['i','cross']]) {
+    const {g,p}=setup(color)
+    step(g,{p1:readActions({s:true,[key]:true},DEFAULT_P1)})
+    assert.equal(p.action.move.pose,pose,color)
+    assert.equal(p.action.move,books[color].normals[key==='o'?'D2':'D1'])
+  }
 })
