@@ -89,8 +89,13 @@ export async function getAchievements(token) {
   });
 }
 
-export async function getFriends(token) {
-  return request('/api/friends', {
+export function friendsSummary(token) {
+  return request('/api/friends/summary', {headers: {Authorization: `Bearer ${token}`}});
+}
+
+export async function getFriends(token, cursors = {}) {
+  const query = new URLSearchParams(cursors).toString();
+  return request('/api/friends' + (query ? '?' + query : ''), {
     headers: { Authorization: `Bearer ${token}` },
   });
 }

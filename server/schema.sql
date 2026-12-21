@@ -71,3 +71,10 @@ CREATE INDEX IF NOT EXISTS idx_achievements_user ON achievements(user_id);
 CREATE INDEX IF NOT EXISTS idx_friend_requests_to_user ON friend_requests(to_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_friends_user ON friends(user_id);
 CREATE INDEX IF NOT EXISTS idx_game_invites_to_user ON game_invites(to_user_id, status, invite_type);
+
+CREATE INDEX IF NOT EXISTS idx_users_lower_username ON users(lower(username));
+CREATE INDEX IF NOT EXISTS idx_requests_outgoing ON friend_requests(from_user_id, status, id);
+CREATE INDEX IF NOT EXISTS idx_requests_incoming ON friend_requests(to_user_id, status, id);
+CREATE INDEX IF NOT EXISTS idx_invites_from ON game_invites(from_user_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_invites_to ON game_invites(to_user_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_invites_pair ON game_invites(from_user_id, to_user_id, invite_type, id);

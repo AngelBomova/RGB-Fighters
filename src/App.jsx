@@ -9,6 +9,7 @@ import homepageUrl from "./assets/homepage.png";
 import rgbLogoUrl from "./assets/RGBlogo.png";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import api from "./api";
+import Friends, { FriendsBadge } from "./online/Friends";
 import Login from "./online/Login";
 import Leaderboard from "./online/Leaderboard";
 import { createSocket } from "./socket";
@@ -68,18 +69,6 @@ function FighterGame() {
   });
   const outfits=token && wardrobe.token===token ? wardrobe.outfits : {};
   const [passwordResetOpen, setPasswordResetOpen] = useState(false);
-  const [friendsData, setFriendsData] = useState({
-    incoming: [],
-    outgoing: [],
-    friends: [],
-    private1v1Requests: [],
-    private2v2Requests: [],
-    online2v2Requests: [],
-    acceptedInvites: [],
-  });
-  const [friendsLoading, setFriendsLoading] = useState(false);
-  const [friendsMessage, setFriendsMessage] = useState("");
-
   useEffect(() => {
     if (!token) return;
     let mounted = true;
@@ -160,7 +149,7 @@ function FighterGame() {
   const [pins,setPins] = useState([]);
   const [pinDevice,setPinDevice] = useState("keyboard");
   const [restart, setRestart] = useState(0);
-  const pendingPrivateInviteRef = useRef(null);
+  const [privateOpponent,setPrivateOpponent] = useState("");
   const pendingTeamInviteRef = useRef(null);
 
   const sendOnlineMapVote = (stageKey, { playSound = true } = {}) => {
@@ -537,110 +526,6 @@ const toggleFullscreen = async () => {
   };
 
   const getAuthToken = () => token || (typeof localStorage !== "undefined" ? localStorage.getItem("rgb_token") : null);
-
-  const refreshFriends = () => {
-    const authToken = getAuthToken();
-    if (!authToken) return;
-    setFriendsLoading(true);
-    api.getFriends(authToken).then((data) => {
-      setFriendsData({
-        incoming: Array.isArray(data?.incoming) ? data.incoming : [],
-        outgoing: Array.isArray(data?.outgoing) ? data.outgoing : [],
-        friends: Array.isArray(data?.friends) ? data.friends : [],
-        private1v1Requests: Array.isArray(data?.private1v1Requests) ? data.private1v1Requests : [],
-        private2v2Requests: Array.isArray(data?.private2v2Requests) ? data.private2v2Requests : [],
-        online2v2Requests: Array.isArray(data?.online2v2Requests) ? data.online2v2Requests : [],
-        acceptedInvites: Array.isArray(data?.acceptedInvites) ? data.acceptedInvites : [],
-      });
-      setFriendsMessage("");
-    }).catch((err) => {
-      setFriendsMessage(err?.error || "Could not load friends.");
-    }).finally(() => setFriendsLoading(false));
-  };
-
-  const respondToFriendRequest = (requestId, action) => {
-    playSfx(action === "accept" ? "menu_select" : "menu_back");
-    const authToken = getAuthToken();
-    if (!authToken) return;
-    api.respondFriendRequest(authToken, requestId, action).then(() => {
-      setFriendsMessage(action === "accept" ? "Friend request accepted." : "Friend request declined.");
-      refreshFriends();
-    }).catch((err) => {
-      setFriendsMessage(err?.error || "Could not update friend request.");
-    });
-  };
-
-  const unfriendUser = (friendId, username) => {
-    playSfx("menu_back");
-    const authToken = getAuthToken();
-    if (!authToken) return;
-    api.unfriend(authToken, friendId).then(() => {
-      setFriendsMessage(`Removed ${username} from your friends.`);
-      refreshFriends();
-    }).catch((err) => {
-      setFriendsMessage(err?.error || "Could not unadd friend.");
-    });
-  };
-
-  const sendInviteToFriend = (friendId, username, inviteType) => {
-    playSfx("menu_select");
-    const authToken = getAuthToken();
-    if (!authToken) return;
-    api.sendGameInvite(authToken, friendId, inviteType).then(() => {
-      const label = inviteType === "private1v1" ? "Private 1v1" : inviteType === "private2v2" ? "Private 2v2" : "2v2 Online";
-      setFriendsMessage(`${label} request sent to ${username}.`);
-      refreshFriends();
-    }).catch((err) => {
-      setFriendsMessage(err?.error || "Could not send invite.");
-    });
-  };
-
-  const respondToGameInvite = (inviteId, action) => {
-    playSfx(action === "accept" ? "menu_select" : "menu_back");
-    const authToken = getAuthToken();
-    if (!authToken) return;
-    api.respondGameInvite(authToken, inviteId, action).then((data) => {
-      const label = data?.inviteType === "private1v1" ? "Private 1v1" : data?.inviteType === "private2v2" ? "Private 2v2" : "2v2 Online";
-      if (action === "accept" && data?.inviteType === "private1v1") {
-        pendingPrivateInviteRef.current = { inviteId: data.inviteId, inviteType: data.inviteType };
-        setFriendsMessage(`${label} accepted. Open Online 1v1 and press Join Private Match.`);
-        setMode("online");
-        setMenuStep("comingsoon");
-      } else if (action === "accept" && (data?.inviteType === "private2v2" || data?.inviteType === "online2v2")) {
-        pendingTeamInviteRef.current = { inviteId: data.inviteId, inviteType: data.inviteType };
-        setFriendsMessage(`${label} accepted. Open 2v2 Online and press Join Team Queue.`);
-        setMode("online2v2");
-        setMenuStep("online2v2");
-      } else {
-        setFriendsMessage(action === "accept" ? `${label} accepted. Match setup is next.` : `${label} declined.`);
-      }
-      refreshFriends();
-    }).catch((err) => {
-      setFriendsMessage(err?.error || "Could not update invite.");
-    });
-  };
-
-  useEffect(() => {
-    if (mode !== "friends" || menuStep !== "friends") return;
-    refreshFriends();
-    const interval = window.setInterval(refreshFriends, 5000);
-    return () => window.clearInterval(interval);
-  }, [mode, menuStep, token]);
-
-  useEffect(() => {
-    const privateInvite = friendsData.acceptedInvites.find((invite) => invite.invite_type === "private1v1");
-    if (!privateInvite || pendingPrivateInviteRef.current?.inviteId === privateInvite.id) return;
-    pendingPrivateInviteRef.current = { inviteId: privateInvite.id, inviteType: privateInvite.invite_type };
-    setFriendsMessage(`Private 1v1 accepted by ${privateInvite.username}. Open Online 1v1 and press Join Private Match.`);
-  }, [friendsData.acceptedInvites]);
-
-  useEffect(() => {
-    const teamInvite = friendsData.acceptedInvites.find((invite) => invite.invite_type === "private2v2" || invite.invite_type === "online2v2");
-    if (!teamInvite || pendingTeamInviteRef.current?.inviteId === teamInvite.id) return;
-    pendingTeamInviteRef.current = { inviteId: teamInvite.id, inviteType: teamInvite.invite_type };
-    const label = teamInvite.invite_type === "private2v2" ? "Private 2v2" : "2v2 Online";
-    setFriendsMessage(`${label} accepted by ${teamInvite.username}. Open 2v2 Online and press Join Team Queue.`);
-  }, [friendsData.acceptedInvites]);
 
   const unlockAudio = () => {
     if (audioUnlockedRef.current) return;
@@ -1250,6 +1135,8 @@ const toggleFullscreen = async () => {
   }, [token]);
 
   const goHome = () => {
+    setPrivateOpponent("");
+    setOnlineError("");
     setLadderExitConfirmOpen(false);
     const hasActiveOnlineMatch = !!onlineMatchRef.current?.matchId || !!charSelect || !!matched;
     if (hasActiveOnlineMatch) {
@@ -1314,6 +1201,8 @@ const toggleFullscreen = async () => {
     }
 
     if (m === "online") {
+      setPrivateOpponent("");
+      setOnlineError("");
       setMenuStep("comingsoon");
       return;
     }
@@ -1334,7 +1223,7 @@ const toggleFullscreen = async () => {
         setMenuStep("login");
         return;
       }
-      refreshFriends();
+
       setMenuStep("friends");
       return;
     }
@@ -1960,35 +1849,6 @@ const toggleFullscreen = async () => {
     );
   };
 
-  const FriendAddForm = () => {
-    const [username, setUsername] = useState("");
-    const [sending, setSending] = useState(false);
-
-    const submit = (event) => {
-      event.preventDefault();
-      playSfx("menu_select");
-      const authToken = getAuthToken();
-      const cleanUsername = username.trim();
-      if (!authToken || !cleanUsername || sending) return;
-
-      setSending(true);
-      api.sendFriendRequest(authToken, cleanUsername).then((data) => {
-        setUsername("");
-        setFriendsMessage(`Friend request sent to ${data?.username || "player"}.`);
-        refreshFriends();
-      }).catch((err) => {
-        setFriendsMessage(err?.error || "Could not send friend request.");
-      }).finally(() => setSending(false));
-    };
-
-    return (
-      <form onSubmit={submit} className="flex gap-2">
-        <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" autoComplete="off" className="min-w-0 flex-1 rounded-xl border border-gray-200 px-4 py-3 text-gray-900" />
-        <button type="submit" disabled={sending} className="rounded-xl bg-gray-900 text-white px-4 py-3 disabled:opacity-60">{sending ? "Sending" : "Send"}</button>
-      </form>
-    );
-  };
-
   const ColorCard = ({ color, selected, onClick, locked = false, lockText = "" }) => {
     const glow =
       color === "red"
@@ -2170,90 +2030,254 @@ const toggleFullscreen = async () => {
     return <AchievementScreen />;
   }
 
+  const joinOnline = (privateInvite = null) => {
+    setOnlineError("");
+    if (socketRef.current) socketRef.current.disconnect();
+    setPrivateOpponent(privateInvite?.username || "");
+    const teamInvite = mode === "online2v2" ? pendingTeamInviteRef.current : null;
+    if (mode === "online2v2" && !teamInvite?.inviteId) {
+      setOnlineError("Invite a friend from Friends List first, then accept/join the 2v2 request.");
+      return;
+    }
+    const sockToken = token || (typeof localStorage !== 'undefined' ? localStorage.getItem('rgb_token') : null);
+    const s = createSocket(sockToken);
+    try {
+      s.on('connect_error', (err) => {
+        console.error('[SOCKET] connect_error', err);
+        setQueueing(false);
+        s.disconnect();
+        setOnlineError("Could not connect to matchmaking. Please try again.");
+      });
+    } catch { /* Optional UI update. */ }
+    socketRef.current = s;
+    setQueueing(true);
+
+    s.on('connect', () => {
+      setOnlineError("");
+      if (teamInvite?.inviteId) {
+        s.emit('team:join', { inviteId: teamInvite.inviteId });
+      } else if (privateInvite?.id) {
+        s.emit('private:join', { inviteId: privateInvite.id });
+      } else {
+        s.emit('queue:join', { side: 'left' });
+      }
+    });
+
+    s.on('private:waiting', () => {
+      setQueueing(true);
+      setOnlineError("");
+    });
+
+    s.on('match:error', (payload) => {
+      setQueueing(false);
+      s.disconnect();
+      setOnlineError(payload?.error || "Matchmaking error.");
+    });
+
+    s.on('team:waiting', () => {
+      setQueueing(true);
+      setOnlineError("Waiting for your friend to join the 2v2 team...");
+    });
+
+    s.on('team:queued', () => {
+      setQueueing(true);
+      setOnlineError("Team ready. Searching for opponents... bot team starts after 15 seconds if nobody is found.");
+    });
+
+    s.on('queue:matched', (d) => {
+      setMatched(d);
+      setQueueing(false);
+      setOnlineError("");
+    });
+
+    s.on('char:selectStart', (d) => {
+      const lockedSecretColor = getLockedSecretColor(user?.username);
+      const nextMatchId = d.matchId || (matched && matched.matchId) || (d && d.matchId);
+      if (d?.matchId) {
+        setMatched((prev) => {
+          if (prev && prev.matchId === d.matchId) return prev;
+          return { ...(prev || {}), matchId: d.matchId, side: d.side || prev?.side, slot: d.slot || prev?.slot, mode: d.mode || prev?.mode };
+        });
+      }
+      setCharSelect({
+        timeLeft: d.timeLimit || 20000,
+        matchId: nextMatchId,
+        me: lockedSecretColor,
+        opponent: null,
+        map: null,
+        opponentMap: false,
+        lockedSecretColor,
+      });
+      if (lockedSecretColor && nextMatchId) {
+        try {
+          const slot = matched?.slot || onlineMatchRef.current?.slot;
+          const side = matched?.side || onlineMatchRef.current?.side || "left";
+          if (slot === "p2") setP2Color(lockedSecretColor);
+          else if (side === "left") setP1Color(lockedSecretColor);
+          else setP2Color(lockedSecretColor);
+        } catch { /* Continue if browser storage or media is unavailable. */ }
+        s.emit('char:selected', { matchId: nextMatchId, character: lockedSecretColor });
+      }
+    });
+
+    s.on('opponent:charSelected', (payload) => {
+      const c = payload?.character;
+      setCharSelect((prev) => {
+        if (!prev) return prev;
+        return { ...prev, opponent: c || prev.opponent };
+      });
+
+      if (payload?.slot === "p1") setP1Color((prev) => c || prev);
+      else if (payload?.slot === "p2") setP2Color((prev) => c || prev);
+      else {
+        const side = payload?.side || matched?.side || (onlineMatchRef.current && onlineMatchRef.current.side) || 'right';
+        if (side === 'left') {
+          setP2Color((prev) => c || prev);
+        } else {
+          setP1Color((prev) => c || prev);
+        }
+      }
+    });
+
+    s.on('opponent:mapSelected', () => {
+      setCharSelect((prev) => prev ? { ...prev, opponentMap: true } : prev);
+    });
+
+    s.on('char:forfeit', () => {
+      refreshOnlineUser();
+      clearOnlineSession({ disconnectSocket: true, keepLobby: false });
+      setMode("home");
+      setMenuStep("idle");
+      resetAll();
+    });
+
+    s.on('opponent:disconnected', (d) => {
+      const grace = (d && d.grace) || 10000;
+      setOpponentDisconnected(true);
+      setForfeitRemaining(grace);
+      if (forfeitIntervalRef.current) clearInterval(forfeitIntervalRef.current);
+      forfeitIntervalRef.current = setInterval(() => {
+        setForfeitRemaining((prev) => {
+          const next = Math.max(0, prev - 250);
+          if (next <= 0) {
+            clearInterval(forfeitIntervalRef.current);
+            forfeitIntervalRef.current = null;
+            if (socketRef.current) { socketRef.current.disconnect(); socketRef.current = null; }
+            onlineMatchRef.current = null;
+            setMatched(null);
+            setQueueing(false);
+            setMenuStep('idle');
+          }
+          return next;
+        });
+      }, 250);
+    });
+
+    s.on('opponent:reconnected', () => {
+      if (forfeitIntervalRef.current) {
+        clearInterval(forfeitIntervalRef.current);
+        forfeitIntervalRef.current = null;
+      }
+      setOpponentDisconnected(false);
+      setForfeitRemaining(0);
+    });
+
+    s.on('match:start', (d) => {
+      setPrivateOpponent("");
+      pendingTeamInviteRef.current = null;
+      resetAll();
+      if (d?.matchId) {
+        setMatched((prev) => (prev && prev.matchId === d.matchId ? prev : { ...(prev || {}), matchId: d.matchId, side: d.side }));
+      }
+      remoteRef.current = null;
+      onlineMatchRef.current = {
+        matchId: d.matchId || (matched && matched.matchId),
+        side: d.side,
+        bot: !!d.bot,
+        botDifficulty: d.botDifficulty || null,
+        p1UserId: d.p1UserId,
+        p2UserId: d.p2UserId,
+        p1Username: d.p1Username,
+        p2Username: d.p2Username,
+        mode: d.mode || (privateInvite ? "online" : mode),
+        slot: d.slot,
+        p1Char: d.p1Char,
+        p2Char: d.p2Char,
+        e1Char: d.e1Char,
+        e2Char: d.e2Char,
+        e1Username: d.e1Username,
+        e2Username: d.e2Username,
+      };
+      onlineReturnScheduledRef.current = false;
+      setOnlinePlayerNames({
+        p1: d.p1Username || "Player 1",
+        p2: d.p2Username || "Player 2",
+      });
+      setP1Color(d.p1Char || p1Color);
+      setP2Color(d.p2Char || p2Color);
+      if (d.e1Char) setOpp1Color(d.e1Char);
+      if (d.e2Char) setOpp2Color(d.e2Char);
+      setStage(d.stage || "default");
+      setCharSelect(null);
+      setMode(d.mode === "online2v2" ? "online2v2" : "online");
+      setPins([]);
+      setMenuStep('playing');
+      setTimeout(() => {
+        const fullscreenTarget = document.documentElement;
+        if (fullscreenTarget && !document.fullscreenElement && fullscreenTarget.requestFullscreen) {
+          fullscreenTarget.requestFullscreen().catch(() => {});
+        }
+      }, 0);
+
+    });
+
+    s.on('state:sync', ({matchId, state}) => {
+      if (onlineMatchRef.current?.matchId !== matchId || !state || state.tick <= (remoteRef.current?.tick ?? -1)) return;
+      remoteRef.current = state;
+      state.sounds.forEach(playSfx);
+    });
+
+    s.on('match:result', (d) => {
+      setUser((prev) => prev && d ? {
+        ...prev,
+        elo: typeof d.newElo !== "undefined" ? d.newElo : prev.elo,
+        wins: typeof d.wins !== "undefined" ? d.wins : prev.wins,
+        losses: typeof d.losses !== "undefined" ? d.losses : prev.losses,
+      } : prev);
+      const finish = () => {
+        refreshOnlineUser();
+        refreshAchievements();
+        clearOnlineSession({ disconnectSocket: true, keepLobby: false });
+        setSettingsOpen(false);
+        setMode("home");
+        setMenuStep("idle");
+        resetAll();
+      };
+      if (onlineReturnScheduledRef.current) return;
+      if (menuStepRef.current === "playing") {
+        onlineReturnScheduledRef.current = true;
+        setManagedTimeout(finish, 2000);
+      } else {
+        finish();
+      }
+    });
+
+    s.on('match:ended', () => {
+      refreshOnlineUser();
+      clearOnlineSession({ disconnectSocket: true, keepLobby: false });
+      setSettingsOpen(false);
+      setMode("home");
+      setMenuStep("idle");
+      resetAll();
+    });
+  };
+
   if (mode === "friends" && menuStep === "friends") {
-    return (
-      <Layout>
-        <div className="bg-white rounded-3xl p-8 max-w-6xl w-full border border-black/5 text-gray-900" style={{ boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.06)" }}>
-          <div className="flex items-start justify-between gap-4 mb-8">
-            <div>
-              <h1 className="text-5xl font-light">Friends List</h1>
-              <p className="text-gray-500 mt-2">Signed in as <strong>{user?.username}</strong></p>
-            </div>
-            <div className="flex gap-3">
-              <button onClick={() => { playSfx("menu_select"); refreshFriends(); }} className="rounded-2xl px-5 py-3 bg-gray-900 text-white">Refresh</button>
-              <button onClick={goHome} className="rounded-2xl px-5 py-3 bg-gray-200 text-gray-900">Return Home</button>
-            </div>
-          </div>
-
-          {friendsMessage && <div className="mb-5 rounded-2xl bg-gray-100 px-5 py-3 text-sm text-gray-700">{friendsMessage}</div>}
-          {friendsLoading && <div className="mb-5 text-sm text-gray-500">Loading friends...</div>}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            <section className="rounded-3xl border border-gray-100 p-5">
-              <h2 className="text-2xl font-light mb-4">Inbox</h2>
-              {friendsData.incoming.length === 0 ? (
-                <p className="text-sm text-gray-500">No friend requests.</p>
-              ) : friendsData.incoming.map((request) => (
-                <div key={request.id} className="flex items-center justify-between gap-3 border-t border-gray-100 py-3">
-                  <span>{request.username}</span>
-                  <div className="flex gap-2">
-                    <button onClick={() => { playSfx("menu_select"); respondToFriendRequest(request.id, "accept"); }} className="rounded-xl bg-green-600 text-white px-3 py-2 text-sm">Accept</button>
-                    <button onClick={() => { playSfx("menu_back"); respondToFriendRequest(request.id, "decline"); }} className="rounded-xl bg-red-600 text-white px-3 py-2 text-sm">Decline</button>
-                  </div>
-                </div>
-              ))}
-            </section>
-
-            <section className="rounded-3xl border border-gray-100 p-5">
-              <h2 className="text-2xl font-light mb-4">Add</h2>
-              <FriendAddForm />
-              {friendsData.outgoing.length > 0 && (
-                <div className="mt-4 text-sm text-gray-500">Pending: {friendsData.outgoing.map((request) => request.username).join(", ")}</div>
-              )}
-            </section>
-
-            <section className="rounded-3xl border border-gray-100 p-5">
-              <h2 className="text-2xl font-light mb-4">Friends</h2>
-              {friendsData.friends.length === 0 ? (
-                <p className="text-sm text-gray-500">No friends added yet.</p>
-              ) : friendsData.friends.map((friend) => (
-                <div key={friend.id} className="border-t border-gray-100 py-3">
-                  <div className="font-medium">{friend.username}</div>
-                  <div className="text-xs text-gray-500 mb-2">{friend.wins || 0}W - {friend.losses || 0}L</div>
-                  <div className="flex flex-wrap gap-2">
-                    <button onClick={() => { playSfx("menu_select"); sendInviteToFriend(friend.id, friend.username, "private1v1"); }} className="rounded-xl bg-blue-600 text-white px-3 py-2 text-sm">Private 1v1</button>
-                    <button onClick={() => { playSfx("menu_select"); sendInviteToFriend(friend.id, friend.username, "private2v2"); }} className="rounded-xl bg-purple-600 text-white px-3 py-2 text-sm">Private 2v2</button>
-                    <button onClick={() => { playSfx("menu_select"); sendInviteToFriend(friend.id, friend.username, "online2v2"); }} className="rounded-xl bg-green-600 text-white px-3 py-2 text-sm">Invite 2v2 Online</button>
-                    <button onClick={() => { playSfx("menu_back"); unfriendUser(friend.id, friend.username); }} className="rounded-xl bg-red-600 text-white px-3 py-2 text-sm">Unadd</button>
-                  </div>
-                </div>
-              ))}
-            </section>
-
-            {[
-              ["Private 1v1 Request", friendsData.private1v1Requests],
-              ["Private 2v2 Request", friendsData.private2v2Requests],
-              ["2v2 Online Request", friendsData.online2v2Requests],
-            ].map(([title, requests]) => (
-              <section key={title} className="rounded-3xl border border-gray-100 p-5">
-                <h2 className="text-2xl font-light mb-4">{title}</h2>
-                {requests.length === 0 ? (
-                  <p className="text-sm text-gray-500">No active requests.</p>
-                ) : requests.map((request) => (
-                  <div key={request.id} className="flex items-center justify-between gap-3 border-t border-gray-100 py-3">
-                    <span>{request.username}</span>
-                    <div className="flex gap-2">
-                      <button onClick={() => { playSfx("menu_select"); respondToGameInvite(request.id, "accept"); }} className="rounded-xl bg-green-600 text-white px-3 py-2 text-sm">Accept</button>
-                      <button onClick={() => { playSfx("menu_back"); respondToGameInvite(request.id, "decline"); }} className="rounded-xl bg-red-600 text-white px-3 py-2 text-sm">Decline</button>
-                    </div>
-                  </div>
-                ))}
-              </section>
-            ))}
-          </div>
-        </div>
-      </Layout>
-    );
+    return Layout({children:<Friends token={getAuthToken()} username={user?.username} onExit={goHome}
+      onJoin={invite => {
+        startModeFlow("online");
+        joinOnline(invite);
+      }} />});
   }
 
   if (mode === "online2v2" && menuStep === "online2v2") {
@@ -2296,7 +2320,7 @@ const toggleFullscreen = async () => {
               { key: "offline", title: "1v1 Offline", desc: "Local PvP (P1 vs P2)" },
               { key: "online", title: "1v1 Online", desc: "Play against real players online" },
               // { key: "online2v2", title: "2v2 Online", desc: "Invite a friend and queue as a team" },
-                //  { key: "friends", title: "Friends List", desc: "Requests, friends, and private invites" },
+              { key: "friends", title: "Friends List" },
               { key: "customize", title: "Customize" },
               { key: "achievements", title: "Achievements", desc: "Collect them all" },
             ].map((m) => {
@@ -2311,6 +2335,7 @@ const toggleFullscreen = async () => {
                   style={{ boxShadow: disabled ? "none" : "0 10px 30px rgba(0,0,0,0.06)" }}
                 >
                   <div className="text-2xl font-light text-gray-900">{m.title}</div>
+                  {m.key === "friends" && token && <FriendsBadge token={token} />}
                   {m.key === "login" && <div className="text-sm font-light text-gray-500 mt-2">{m.desc}</div>}
                 </button>
               );
@@ -2333,6 +2358,7 @@ const toggleFullscreen = async () => {
               <p className="text-lg font-light text-gray-600">Signed in as <strong>{user.username}</strong></p>
               <div className="flex justify-center gap-3 flex-wrap">
                 <button onClick={() => startModeFlow("online")} className="bg-green-600 text-white rounded-2xl px-6 py-3">Play Online</button>
+                <button onClick={() => startModeFlow("friends")} className="bg-gray-100 text-gray-900 rounded-2xl px-6 py-3">Friends List</button>
                 <button onClick={() => { playSfx("menu_back"); localStorage.removeItem('rgb_token'); setToken(null); setUser(null); setAchievements([]); setUserRank(null); }} className="bg-red-600 text-white rounded-2xl px-6 py-3">Logout</button>
                 <button onClick={() => { playSfx("menu_select"); setPasswordResetOpen((open) => !open); }} className="bg-gray-900 text-white rounded-2xl px-6 py-3">Password Reset</button>
                 <button onClick={goHome} className="bg-gray-200 text-gray-900 rounded-2xl px-6 py-3">Return Home</button>
@@ -2355,7 +2381,7 @@ const toggleFullscreen = async () => {
       <Layout>
         <CharSelectModal />
         <div className="bg-white rounded-3xl p-8 text-center max-w-4xl border border-black/5" style={{ boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.06)" }}>
-          <h1 className="text-5xl font-light text-gray-900 mb-4">{mode === "online2v2" ? "Online 2v2" : "Online 1v1"}</h1>
+          <h1 className="text-5xl font-light text-gray-900 mb-4">{mode === "online2v2" ? "Online 2v2" : privateOpponent ? "Private 1v1" : "Online 1v1"}</h1>
 
           {!user ? (
             <div className="space-y-6">
@@ -2381,6 +2407,7 @@ const toggleFullscreen = async () => {
                 </table>
               </div>
               <div className="flex flex-col items-center gap-4">
+                {privateOpponent && queueing && <p role="status">Waiting for {privateOpponent} to join...</p>}
                 {matched && (
                   <div className="p-4 border rounded-md w-full max-w-md">
                     <div className="text-sm text-gray-600 mb-2">Match Found</div>
@@ -2399,249 +2426,10 @@ const toggleFullscreen = async () => {
                 )}
                 {!(queueing || charSelect || matched || onlineMatchRef.current?.matchId) ? (
                 <button
-                  onClick={() => {
-                    setOnlineError("");
-                    if (socketRef.current) socketRef.current.disconnect();
-                    const privateInvite = pendingPrivateInviteRef.current;
-                    const teamInvite = pendingTeamInviteRef.current;
-                    if (mode === "online2v2" && !teamInvite?.inviteId) {
-                      setOnlineError("Invite a friend from Friends List first, then accept/join the 2v2 request.");
-                      return;
-                    }
-                    const sockToken = token || (typeof localStorage !== 'undefined' ? localStorage.getItem('rgb_token') : null);
-                    const s = createSocket(sockToken);
-                    try {
-                      s.on('connect_error', (err) => {
-                        console.error('[SOCKET] connect_error', err);
-                        setQueueing(false);
-                        setOnlineError("Could not connect to matchmaking. Restart npm run dev and try again.");
-                      });
-                    } catch { /* Optional UI update. */ }
-                    socketRef.current = s;
-                    setQueueing(true);
-
-                    s.on('connect', () => {
-                      setOnlineError("");
-                      if (teamInvite?.inviteId) {
-                        s.emit('team:join', { inviteId: teamInvite.inviteId });
-                      } else if (privateInvite?.inviteId) {
-                        s.emit('private:join', { inviteId: privateInvite.inviteId });
-                      } else {
-                        s.emit('queue:join', { side: 'left' });
-                      }
-                    });
-
-                    s.on('private:waiting', () => {
-                      setQueueing(true);
-                      setOnlineError("Waiting for your friend to join the private match...");
-                    });
-
-                    s.on('match:error', (payload) => {
-                      setQueueing(false);
-                      setOnlineError(payload?.error || "Matchmaking error.");
-                    });
-
-                    s.on('team:waiting', () => {
-                      setQueueing(true);
-                      setOnlineError("Waiting for your friend to join the 2v2 team...");
-                    });
-
-                    s.on('team:queued', () => {
-                      setQueueing(true);
-                      setOnlineError("Team ready. Searching for opponents... bot team starts after 15 seconds if nobody is found.");
-                    });
-
-                    s.on('queue:matched', (d) => {
-                      setMatched(d);
-                      setQueueing(false);
-                      setOnlineError("");
-                    });
-
-                    s.on('char:selectStart', (d) => {
-                      const lockedSecretColor = getLockedSecretColor(user?.username);
-                      const nextMatchId = d.matchId || (matched && matched.matchId) || (d && d.matchId);
-                      if (d?.matchId) {
-                        setMatched((prev) => {
-                          if (prev && prev.matchId === d.matchId) return prev;
-                          return { ...(prev || {}), matchId: d.matchId, side: d.side || prev?.side, slot: d.slot || prev?.slot, mode: d.mode || prev?.mode };
-                        });
-                      }
-                      setCharSelect({
-                        timeLeft: d.timeLimit || 20000,
-                        matchId: nextMatchId,
-                        me: lockedSecretColor,
-                        opponent: null,
-                        map: null,
-                        opponentMap: false,
-                        lockedSecretColor,
-                      });
-                      if (lockedSecretColor && nextMatchId) {
-                        try {
-                          const slot = matched?.slot || onlineMatchRef.current?.slot;
-                          const side = matched?.side || onlineMatchRef.current?.side || "left";
-                          if (slot === "p2") setP2Color(lockedSecretColor);
-                          else if (side === "left") setP1Color(lockedSecretColor);
-                          else setP2Color(lockedSecretColor);
-                        } catch { /* Continue if browser storage or media is unavailable. */ }
-                        s.emit('char:selected', { matchId: nextMatchId, character: lockedSecretColor });
-                      }
-                    });
-
-                    s.on('opponent:charSelected', (payload) => {
-                      const c = payload?.character;
-                      setCharSelect((prev) => {
-                        if (!prev) return prev;
-                        return { ...prev, opponent: c || prev.opponent };
-                      });
-
-                      if (payload?.slot === "p1") setP1Color((prev) => c || prev);
-                      else if (payload?.slot === "p2") setP2Color((prev) => c || prev);
-                      else {
-                        const side = payload?.side || matched?.side || (onlineMatchRef.current && onlineMatchRef.current.side) || 'right';
-                        if (side === 'left') {
-                          setP2Color((prev) => c || prev);
-                        } else {
-                          setP1Color((prev) => c || prev);
-                        }
-                      }
-                    });
-
-                    s.on('opponent:mapSelected', () => {
-                      setCharSelect((prev) => prev ? { ...prev, opponentMap: true } : prev);
-                    });
-
-    s.on('char:forfeit', () => {
-      refreshOnlineUser();
-      clearOnlineSession({ disconnectSocket: true, keepLobby: false });
-      setMode("home");
-      setMenuStep("idle");
-      resetAll();
-    });
-
-                      s.on('opponent:disconnected', (d) => {
-                        const grace = (d && d.grace) || 10000;
-                        setOpponentDisconnected(true);
-                        setForfeitRemaining(grace);
-                        if (forfeitIntervalRef.current) clearInterval(forfeitIntervalRef.current);
-                        forfeitIntervalRef.current = setInterval(() => {
-                          setForfeitRemaining((prev) => {
-                            const next = Math.max(0, prev - 250);
-                            if (next <= 0) {
-                              clearInterval(forfeitIntervalRef.current);
-                              forfeitIntervalRef.current = null;
-                              if (socketRef.current) { socketRef.current.disconnect(); socketRef.current = null; }
-                              onlineMatchRef.current = null;
-                              setMatched(null);
-                              setQueueing(false);
-                              setMenuStep('idle');
-                            }
-                            return next;
-                          });
-                        }, 250);
-                      });
-                    
-    s.on('opponent:reconnected', () => {
-      if (forfeitIntervalRef.current) {
-        clearInterval(forfeitIntervalRef.current);
-        forfeitIntervalRef.current = null;
-      }
-      setOpponentDisconnected(false);
-      setForfeitRemaining(0);
-    });
-
-                    s.on('match:start', (d) => {
-                      pendingPrivateInviteRef.current = null;
-                      pendingTeamInviteRef.current = null;
-                      resetAll();
-                      if (d?.matchId) {
-                        setMatched((prev) => (prev && prev.matchId === d.matchId ? prev : { ...(prev || {}), matchId: d.matchId, side: d.side }));
-                      }
-                      remoteRef.current = null;
-                      onlineMatchRef.current = {
-                        matchId: d.matchId || (matched && matched.matchId),
-                        side: d.side,
-                        bot: !!d.bot,
-                        botDifficulty: d.botDifficulty || null,
-                        p1UserId: d.p1UserId,
-                        p2UserId: d.p2UserId,
-                        p1Username: d.p1Username,
-                        p2Username: d.p2Username,
-                        mode: d.mode || mode,
-                        slot: d.slot,
-                        p1Char: d.p1Char,
-                        p2Char: d.p2Char,
-                        e1Char: d.e1Char,
-                        e2Char: d.e2Char,
-                        e1Username: d.e1Username,
-                        e2Username: d.e2Username,
-                      };
-                      onlineReturnScheduledRef.current = false;
-                      setOnlinePlayerNames({
-                        p1: d.p1Username || "Player 1",
-                        p2: d.p2Username || "Player 2",
-                      });
-                      setP1Color(d.p1Char || p1Color);
-                      setP2Color(d.p2Char || p2Color);
-                      if (d.e1Char) setOpp1Color(d.e1Char);
-                      if (d.e2Char) setOpp2Color(d.e2Char);
-                      setStage(d.stage || "default");
-                      setCharSelect(null);
-                      setMode(d.mode === "online2v2" ? "online2v2" : "online");
-                      setPins([]);
-                      setMenuStep('playing');
-                      setTimeout(() => {
-                        const fullscreenTarget = document.documentElement;
-                        if (fullscreenTarget && !document.fullscreenElement && fullscreenTarget.requestFullscreen) {
-                          fullscreenTarget.requestFullscreen().catch(() => {});
-                        }
-                      }, 0);
-
-                    });
-
-    s.on('state:sync', ({matchId, state}) => {
-      if (onlineMatchRef.current?.matchId !== matchId || !state || state.tick <= (remoteRef.current?.tick ?? -1)) return;
-      remoteRef.current = state;
-      state.sounds.forEach(playSfx);
-    });
-
-    s.on('match:result', (d) => {
-      setUser((prev) => prev && d ? {
-        ...prev,
-        elo: typeof d.newElo !== "undefined" ? d.newElo : prev.elo,
-        wins: typeof d.wins !== "undefined" ? d.wins : prev.wins,
-        losses: typeof d.losses !== "undefined" ? d.losses : prev.losses,
-      } : prev);
-      const finish = () => {
-        refreshOnlineUser();
-        refreshAchievements();
-        clearOnlineSession({ disconnectSocket: true, keepLobby: false });
-        setSettingsOpen(false);
-        setMode("home");
-        setMenuStep("idle");
-        resetAll();
-      };
-      if (onlineReturnScheduledRef.current) return;
-      if (menuStepRef.current === "playing") {
-        onlineReturnScheduledRef.current = true;
-        setManagedTimeout(finish, 2000);
-      } else {
-        finish();
-      }
-    });
-
-    s.on('match:ended', () => {
-      refreshOnlineUser();
-      clearOnlineSession({ disconnectSocket: true, keepLobby: false });
-      setSettingsOpen(false);
-      setMode("home");
-      setMenuStep("idle");
-      resetAll();
-    });
-
-                  }}
+                  onClick={() => privateOpponent ? startModeFlow("friends") : joinOnline()}
                   className="bg-green-600 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition"
                 >
-                  {mode === "online2v2" ? "Join Team Queue" : pendingPrivateInviteRef.current ? "Join Private Match" : "Search For Opponent"}
+                  {mode === "online2v2" ? "Join Team Queue" : privateOpponent ? "Back to Friends List" : "Search For Opponent"}
                 </button>
                 ) : (
                   <button onClick={() => {
@@ -2653,9 +2441,12 @@ const toggleFullscreen = async () => {
                     setQueueing(false);
                     setMatched(null);
                     setOnlineError("");
-                  }} className="bg-yellow-600 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">Cancel Search</button>
+                    if (privateOpponent) startModeFlow("friends");
+                  }} className="bg-yellow-600 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">{privateOpponent ? "Leave Private Lobby" : "Cancel Search"}</button>
                 )}
                 {onlineError && <div className="text-red-500 text-sm max-w-md">{onlineError}</div>}
+                {!queueing && !matched && !privateOpponent &&
+                  <button onClick={() => startModeFlow("friends")} className="bg-gray-100 text-gray-900 rounded-2xl px-6 py-3">Friends List</button>}
                 <button onClick={() => { goHome(); localStorage.removeItem('rgb_token'); setToken(null); setUser(null); setAchievements([]); }} className="bg-red-600 text-white rounded-2xl px-6 py-3">Logout</button>
                 <button onClick={() => setMenuStep('leaderboard')} className="bg-gray-900 text-white rounded-2xl px-6 py-3">Leaderboard</button>
                 <button onClick={goHome} className="bg-gray-200 text-gray-900 rounded-2xl px-6 py-3">Return Home</button>

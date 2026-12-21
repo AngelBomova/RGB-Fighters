@@ -9,7 +9,7 @@
     "server": "node server/index.js",
     "dev:all": "node scripts/dev.js",
     "build": "vite build",
-    "test": "node --test tests/advanced.test.mjs tests/combat.test.mjs tests/online.test.mjs",
+    "test": "node --test tests/advanced.test.mjs tests/combat.test.mjs tests/online.test.mjs tests/friends.test.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

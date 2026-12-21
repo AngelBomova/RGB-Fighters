@@ -9,7 +9,7 @@ import pool, { initializeDatabase } from './db.js';
 import authRoutes from './routes/auth.js';
 import leaderboardRoutes from './routes/leaderboard.js';
 import achievementsRoutes, { unlockAchievement, unlockedFighter, equipped } from './routes/achievements.js';
-import friendsRoutes from './routes/friends.js';
+import friendsRoutes, { privateInvite, consumePrivate } from './routes/friends.js';
 import { verifySocketToken } from './middleware/auth.js';
 
 const app = express();
@@ -77,7 +77,54 @@ const matchmakingQueue = [];
 const teamMatchmakingQueue = [];
 const activeMatches = new Map();
 const socketUserMap = new Map();
+const matchForUser = new Map();
+function trackMatch(matchId, match) {
+  activeMatches.set(matchId, match);
+  for (const player of [match.p1,match.p2]) {
+    if (!player.bot) matchForUser.set(player.userId,matchId);
+  }
+}
+function removeMatch(matchId) {
+  const match = activeMatches.get(matchId);
+  if (!match) return;
+  for (const player of [match.p1,match.p2]) {
+    if (matchForUser.get(player.userId) === matchId) matchForUser.delete(player.userId);
+  }
+  activeMatches.delete(matchId);
+}
+
+const social = io.of('/friends');
+social.use((socket,next) => {
+  try {
+    socket.data.userId = verifySocketToken(socket.handshake.auth?.token).id;
+    next();
+  } catch {
+    next(new Error('Sign in to use Friends List'));
+  }
+});
+social.on('connection',socket => socket.join('user:'+socket.data.userId));
+app.locals.friendsChanged = (a,b) => social.to('user:'+a).to('user:'+b).emit('friends:changed');
+
 const privateInviteSessions = new Map();
+const privateByUser = new Map();
+function clearPrivate(session, error) {
+  if (privateInviteSessions.get(session.id) !== session) return;
+  clearTimeout(session.timer);
+  privateInviteSessions.delete(session.id);
+  for (const player of session.players.values()) {
+    privateByUser.delete(player.userId);
+    if (error) io.to(player.socketId).emit('match:error',{error});
+  }
+}
+app.locals.cancelPrivate = (a,b) => {
+  for (const user of [a,b]) {
+    const session = privateByUser.get(user);
+    if (session && [a,b].includes(session.from_user_id) && [a,b].includes(session.to_user_id)) {
+      clearPrivate(session,'Friend removed');
+    }
+  }
+};
+
 const teamInviteSessions = new Map();
 const STAGES = ['default', 'recursion', 'sky', 'hourglass', 'bottom'];
 const BOT_NAMES = ['PixelRival', 'NeonByte', 'StageGhost', 'ComboBot', 'RGBCPU', 'LaglessLegend', 'PrismAI', 'OrbitBot'];
@@ -170,7 +217,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
         const winner = player ? (player.team === 1 ? p1WonText : p2WonText) : socketId === match.p1?.socketId ? p1WonText : p2WonText;
         return { winner, wins: undefined, losses: undefined, eloChange: 0 };
       });
-      activeMatches.delete(matchId);
+      removeMatch(matchId);
       return true;
     }
 
@@ -201,7 +248,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
           });
         }
       }
-      activeMatches.delete(matchId);
+      removeMatch(matchId);
       return true;
     }
     const p1IsBot = isBotPlayer(match.p1);
@@ -305,11 +352,11 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       p2Record,
     });
 
-    activeMatches.delete(matchId);
+    removeMatch(matchId);
     return true;
     } catch (err) {
       // Never replay writes after a post-commit failure.
-      activeMatches.delete(matchId);
+      removeMatch(matchId);
       emitToMatch(match, 'match:error', { error: 'Could not confirm match result' });
       console.error('Match end error:', err);
       throw err;
@@ -347,6 +394,17 @@ io.on('connection', (socket) => {
     return result.rows[0] || { username: fallbackUsername, wins: 0, losses: 0 };
   };
 
+  const loadPlayerStats = async (match) => {
+    try {
+      return await Promise.all([match.p1,match.p2].map(p => getOpponentStats(p.userId,p.username)));
+    } catch (err) {
+      removeMatch(match.matchId);
+      emitToMatch(match,'match:error',{error:'Could not start the match. Please try again.'});
+      console.error('Could not load players',err);
+      return null;
+    }
+  };
+
   const startSelectTimer = (matchId) => {
     const match = activeMatches.get(matchId);
     if (!match) return;
@@ -377,14 +435,14 @@ io.on('connection', (socket) => {
 
       if (current.private) {
         emitToMatch(current, 'char:forfeit', { reason: 'private-timeout' });
-        activeMatches.delete(matchId);
+        removeMatch(matchId);
         return;
       }
 
       if (!p1Ready && !p2Ready) {
         await processMatchResult(matchId, 0, 0, null).catch((e) => console.error('both timeout result err', e));
         emitToMatch(current, 'char:forfeit', { reason: 'both' });
-        activeMatches.delete(matchId);
+        removeMatch(matchId);
         return;
       }
 
@@ -394,7 +452,7 @@ io.on('connection', (socket) => {
       await processMatchResult(matchId, p1Rounds, p2Rounds, winner.userId || null, winner === current.p1 ? 'Team 1' : 'Team 2')
         .catch((e) => console.error('forfeit result err', e));
       emitToMatch(current, 'char:forfeit', { reason: 'no-character-or-map', winner: winner.userId || null });
-      activeMatches.delete(matchId);
+      removeMatch(matchId);
     }, 20000);
   };
 
@@ -475,7 +533,7 @@ io.on('connection', (socket) => {
     const matchId = `${p1.socketId || 'bot'}_${p2.socketId || 'bot'}_${Date.now()}`;
 
 
-    activeMatches.set(matchId, {
+    trackMatch(matchId, {
       matchId,
       mode: '1v1',
       private: privateMatch,
@@ -495,8 +553,9 @@ io.on('connection', (socket) => {
     });
 
     const match = activeMatches.get(matchId);
-    const p1Stats = await getOpponentStats(p1.userId, p1.username);
-    const p2Stats = await getOpponentStats(p2.userId, p2.username);
+    const stats = await loadPlayerStats(match);
+    if (!stats || activeMatches.get(matchId) !== match) return;
+    const [p1Stats,p2Stats] = stats;
 
     if (p1.socketId) {
       io.to(p1.socketId).emit('queue:matched', {
@@ -548,7 +607,7 @@ io.on('connection', (socket) => {
       enemy2,
     ];
 
-    activeMatches.set(matchId, {
+    trackMatch(matchId, {
       matchId,
       mode: '2v2',
       private: privateMatch,
@@ -569,8 +628,9 @@ io.on('connection', (socket) => {
       started: false,
     });
 
-    const p1Stats = await getOpponentStats(p1.userId, p1.username);
-    const p2Stats = await getOpponentStats(p2.userId, p2.username);
+    const stats = await loadPlayerStats(match);
+    if (!stats || activeMatches.get(matchId) !== match) return;
+    const [p1Stats,p2Stats] = stats;
     const match = activeMatches.get(matchId);
 
     io.to(p1.socketId).emit('queue:matched', {
@@ -635,7 +695,9 @@ io.on('connection', (socket) => {
     }
 
     if (matchmakingQueue.some(p => p.userId === userId) ||
-        [...activeMatches.values()].some(m => m.p1.userId === userId || m.p2.userId === userId)) return;
+        privateByUser.has(userId) || matchForUser.has(userId)) {
+      return socket.emit('match:error',{error:'You are already in a queue or match.'});
+    }
     const queuePlayer = { socketId: socket.id, userId, username, side, mode };
     const opponentIndex = matchmakingQueue.findIndex((player) => player.mode === mode && player.socketId !== socket.id);
     if (opponentIndex !== -1) {
@@ -653,59 +715,51 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('private:join', async (data) => {
+  let joinRevision = 0;
+  function leavePrivate() {
+    joinRevision++;
+    const session = privateByUser.get(socket.userId);
+    if (session?.players.get(socket.userId)?.socketId === socket.id) {
+      clearPrivate(session,'Private lobby closed. Rejoin from Friends List.');
+    }
+  }
+  socket.on('private:join', async data => {
+    const inviteId = Number(data?.inviteId);
+    const userId = socket.userId;
+    const revision = ++joinRevision;
+    const reject = error => socket.emit('match:error',{error});
+    let session;
     try {
-      const inviteId = Number(data?.inviteId);
-      if (!inviteId) return socket.emit('match:error', { error: 'Missing invite id' });
-
-      const result = await pool.query(
-        `SELECT gi.id, gi.invite_type, gi.from_user_id, gi.to_user_id, gi.status, gi.created_at,
-                from_user.username AS from_username,
-                to_user.username AS to_username
-         FROM game_invites gi
-         JOIN users from_user ON from_user.id = gi.from_user_id
-         JOIN users to_user ON to_user.id = gi.to_user_id
-         WHERE gi.id = $1`,
-        [inviteId]
-      );
-      const invite = result.rows?.[0];
-      if (!invite || invite.status !== 'accepted') return socket.emit('match:error', { error: 'Invite is not accepted yet' });
-      if (Date.now() - new Date(invite.created_at || Date.now()).getTime() > 60000) {
-        await pool.query('UPDATE game_invites SET status = $1 WHERE id = $2', ['expired', inviteId]);
-        return socket.emit('match:error', { error: 'Invite expired' });
-      }
-      if (invite.invite_type !== 'private1v1') return socket.emit('match:error', { error: 'This invite type is not ready for match launch yet' });
-      if (Number(socket.userId) !== Number(invite.from_user_id) && Number(socket.userId) !== Number(invite.to_user_id)) {
-        return socket.emit('match:error', { error: 'You are not part of this invite' });
+      if (!Number.isSafeInteger(inviteId) || inviteId <= 0) return reject('Invalid invite');
+      const invite = await privateInvite(inviteId,userId);
+      if (revision !== joinRevision || !socket.connected) return;
+      if (!invite) return reject('Invite expired or unavailable.');
+      if (privateByUser.has(userId) || matchForUser.has(userId) ||
+          matchmakingQueue.some(p => p.userId === userId)) {
+        return reject('You are already in a queue or match.');
       }
 
-      const session = privateInviteSessions.get(inviteId) || {
-        invite,
-        participants: new Map(),
-      };
-      session.participants.set(Number(socket.userId), {
-        socketId: socket.id,
-        userId: socket.userId,
-        username: socket.username,
-        privateInviteId: inviteId,
-      });
-      privateInviteSessions.set(inviteId, session);
-      socket.emit('private:waiting', { inviteId });
+      session = privateInviteSessions.get(inviteId);
+      if (!session) {
+        session = { ...invite, id: inviteId, players: new Map() };
+        session.timer = setTimeout(() => clearPrivate(session,'Private invite expired.'), Math.ceil(invite.seconds_left*1000));
+        privateInviteSessions.set(inviteId,session);
+      }
+      privateByUser.set(userId,session);
+      session.players.set(userId,{socketId:socket.id,userId,username:socket.username});
+      if (session.players.size === 1) return socket.emit('private:waiting',{inviteId});
 
-      const fromPlayer = session.participants.get(Number(invite.from_user_id));
-      const toPlayer = session.participants.get(Number(invite.to_user_id));
-      if (!fromPlayer || !toPlayer) return;
-
-      privateInviteSessions.delete(inviteId);
-      await pool.query('UPDATE game_invites SET status = $1 WHERE id = $2', ['consumed', inviteId]);
-      await createOnline1v1Match(
-        { ...fromPlayer, username: invite.from_username },
-        { ...toPlayer, username: invite.to_username },
-        { privateMatch: true }
-      );
+      const {from_user_id:a,to_user_id:b} = invite;
+      const consumed = await consumePrivate(inviteId,a,b);
+      if (consumed) app.locals.friendsChanged(a,b);
+      if (privateInviteSessions.get(inviteId) !== session) return;
+      if (!consumed) return clearPrivate(session,'Invite expired or unavailable.');
+      clearPrivate(session);
+      await createOnline1v1Match(session.players.get(a),session.players.get(b),{privateMatch:true});
     } catch (err) {
-      console.error('private join error', err);
-      socket.emit('match:error', { error: 'Could not join private match' });
+      console.error('private join error',err);
+      if (session) clearPrivate(session,'Could not join private match.');
+      else reject('Could not join private match.');
     }
   });
 
@@ -831,6 +885,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('queue:cancel', () => {
+    leavePrivate();
     const idx = matchmakingQueue.findIndex((p) => p.socketId === socket.id);
     if (idx !== -1) {
       const [queued] = matchmakingQueue.splice(idx, 1);
@@ -847,16 +902,17 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('match:leave', async () => {
-    // voluntary leave -> forfeit
-    for (const [matchId, match] of activeMatches.entries()) {
-      if (match.p1.socketId === socket.id || match.p2.socketId === socket.id) {
-        await forfeitMatch(matchId, socket.id);
-      }
+  function leaveMatch() {
+    const matchId = matchForUser.get(socket.userId);
+    const match = activeMatches.get(matchId);
+    if (match && (match.p1.socketId === socket.id || match.p2.socketId === socket.id)) {
+      forfeitMatch(matchId, socket.id).catch(err => console.error('forfeit error',err));
     }
-  });
-
+  }
+  socket.on('match:leave', leaveMatch);
   socket.on('disconnect', () => {
+    leavePrivate();
+    leaveMatch();
     console.log(`Player disconnected: ${socket.id}`);
     const queueIndex = matchmakingQueue.findIndex((p) => p.socketId === socket.id);
     if (queueIndex !== -1) {
@@ -867,12 +923,6 @@ io.on('connection', (socket) => {
     if (teamQueueIndex !== -1) {
       const [queuedTeam] = teamMatchmakingQueue.splice(teamQueueIndex, 1);
       if (queuedTeam?.botTimer) clearTimeout(queuedTeam.botTimer);
-    }
-
-    for (const [matchId, match] of activeMatches.entries()) {
-      if (match.p1.socketId === socket.id || match.p2.socketId === socket.id) {
-        forfeitMatch(matchId, socket.id).catch((err) => console.error('disconnect forfeit err', err));
-      }
     }
 
     socketUserMap.delete(socket.id);

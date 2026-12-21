@@ -8,7 +8,7 @@ import { ensureSpecialWins } from './specialWins.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
-const USE_SQLITE = process.env.USE_SQLITE === '1'
+export const USE_SQLITE = process.env.USE_SQLITE === '1'
   || DATABASE_URL.startsWith('sqlite')
   || (!DATABASE_URL && process.env.NODE_ENV !== 'production');
 
@@ -75,7 +75,7 @@ async function initSqlite() {
           }
 
           const info = db.prepare(converted).run(...convertedParams);
-          return { rows: [], info };
+          return { rows: [], info, rowCount: info.changes };
         } catch (err) {
           console.error('SQLite query error:', {
             message: err?.message,
@@ -89,7 +89,30 @@ async function initSqlite() {
       }
     };
 
-    return wrapper;
+    // SQLite has one connection. Queue external operations so no other request
+    // can slip between an awaited read and write inside a transaction.
+    let pending = Promise.resolve();
+    function enqueue(run) {
+      const result = pending.then(run);
+      pending = result.catch(() => {});
+      return result;
+    }
+    return {
+      query: (...args) => enqueue(() => wrapper.query(...args)),
+      batch: statements => enqueue(() => wrapper.batch(statements)),
+      close: () => enqueue(() => wrapper.close()),
+      transaction: run => enqueue(async () => {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const result = await run(wrapper);
+          db.exec('COMMIT');
+          return result;
+        } catch (error) {
+          db.exec('ROLLBACK');
+          throw error;
+        }
+      }),
+    };
   } catch (e) {
     console.warn('better-sqlite3 not available');
     if (process.env.NODE_ENV === 'production') {
@@ -415,11 +438,21 @@ const exported = {
       for (const args of statements) await pool.query(...args);
       return;
     }
+    return exported.transaction(async client => {
+      for (const args of statements) await client.query(...args);
+    });
+  },
+  async transaction(run) {
+    if (USE_SQLITE) {
+      if (!pool.transaction) throw new Error('A persistent database is required');
+      return pool.transaction(run);
+    }
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      for (const args of statements) await client.query(...args);
+      const result = await run(client);
       await client.query('COMMIT');
+      return result;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
