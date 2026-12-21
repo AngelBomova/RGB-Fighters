@@ -115,7 +115,7 @@ route('get','/',async (me,body,req) => {
 route('post','/request',async (me,body,req)=>{
   const username=normalizeUsername(body.username);
   if (!isAllowedUsername(username)) fail(400,'Enter a valid username');
-  const {rows}=await pool.query('SELECT id,username FROM users WHERE lower(username)=lower($1) ORDER BY (username=$1) DESC LIMIT 2',[username]);
+  const {rows}=await pool.query(`SELECT id,username FROM users WHERE email<>'truth@bot.invalid' AND lower(username)=lower($1) ORDER BY (username=$1) DESC LIMIT 2`,[username]);
   const target=rows.find(u=>u.username===username) || (rows.length===1 && rows[0]);
   if (!target) fail(404,'Player not found. Check the spelling and capitalization.');
   const other=target.id;

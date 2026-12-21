@@ -2418,7 +2418,7 @@ const toggleFullscreen = async () => {
                         <div className="text-xs">Side: {matched.side === 'left' ? 'Left' : 'Right'}</div>
                       </div>
                       <div>
-                        <div className="font-medium">Opponent: {matched.opponent?.username}</div>
+                        <div className="font-medium">Opponent: {matched.opponent?.username}{matched.opponent?.bot && " (AI)"}</div>
                         <div className="text-xs">Record: {matched.opponent?.wins ?? 0}W - {matched.opponent?.losses ?? 0}L</div>
                       </div>
                     </div>

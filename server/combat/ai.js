@@ -2,6 +2,7 @@ import { books, fatalRange, uppercutLimit, airLimit } from './moves.js'
 import { nearest } from './arena.js'
 
 const skill = {
+  expert: { delay:4, defense:.96, string:.98, escape:.94, error:.015, juggle:.98, fatal:.45 },
   easy:   { delay:17, defense:.40, string:.36, escape:.10, error:.25, juggle:.30, fatal:.20 },
   medium: { delay:11, defense:.66, string:.70, escape:.40, error:.12, juggle:.65, fatal:.30 },
   hard:   { delay:6,  defense:.87, string:.91, escape:.74, error:.04, juggle:.92, fatal:.45 },
@@ -112,7 +113,7 @@ function chaseLaunch(p,ai,t,s,book,rand,dx) {
   ai.attempt=t.juggle
   if (rand()>=s.juggle) return {}
   // Queue through the normal input buffer, which times the falling catch.
-  if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,'D2')
+  if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,book.normals.D1.launch?'D1':'D2')
   const routes=book.strings.filter(r=>r.hits[0].command==='1' && !r.hits.some(m=>m.gap))
   if (routes.length && rand()<s.string) {
     return keys(p,dial(p,ai,routes[Math.floor(rand()*routes.length)]).command)
@@ -129,6 +130,13 @@ export function think(g,p) {
   ai.history.push(read(g,p,q))
   if (ai.history.length<=s.delay) return {}
   const t=ai.history.shift()
+  const scout=g.scouting
+  if (scout && g.clock%6===0 && !t.down && !t.juggle) {
+    const stats=scout.observed
+    stats.samples++
+    if (t.guard) stats[t.guard]++
+    if (t.air) stats.jumps++
+  }
   const rand=g.random, book=books[p.color]
   if (p.stun || p.juggle || p.down || p.status.freeze || p.breakTime) {
     ai.queue=[]
@@ -162,6 +170,15 @@ export function think(g,p) {
   const pick=list=>list[Math.floor(rand()*list.length)]
   const retreat=t.x>p.x?'moveLeft':'moveRight'
   ai.bias=ai.bias*.88+(t.guard==='low'?-1:t.guard==='high'?1:0)
+  if (scout) {
+    const {prior,observed}=scout
+    const high=prior.high+observed.high, low=prior.low+observed.low
+    // Bias the opening mix-up toward the guard the opponent tends to leave open.
+    ai.bias+=.45*(high-low)/(high+low+10)
+    if (!t.threat && t.air && t.vy>0 && t.y<p.y && dy<150 && dx<76 && p.grounded &&
+        t.uppercuts<uppercutLimit && (prior.jumps+observed.jumps)>.2*(prior.samples+observed.samples+20))
+      return keys(p,book.normals.D1.launch?'D1':'D2')
+  }
   if (t.threat && rand()<s.defense && !t.juggle) {
     if (t.shot && t.threat==='High' && rand()<s.defense) return ai.held={duck:true}
     if (t.threat==='Unblockable' && ai.jumpAt<=g.tick) {
@@ -179,7 +196,7 @@ export function think(g,p) {
   }
   if (t.down>s.delay+12) return ai.held=dx<62?{[retreat]:true}:travel(g,p,t,ai)
   if (t.air && t.vy>0 && t.y<p.y && dy<165 && dx<71 && p.grounded &&
-      t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,'D2')
+      t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,book.normals.D1.launch?'D1':'D2')
   if (dy>68) return ai.held=travel(g,p,t,ai)
   if (!p.grounded && dx<80) return keys(p,pick(['1','2','3','4']))
 

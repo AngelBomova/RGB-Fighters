@@ -1,4 +1,5 @@
 import { forcedColor } from './combat/access.js';
+import { initializeTruth, findTruth, releaseTruth, startTruth, learnTruth } from './truth.js';
 import { startArena } from './arena.js';
 import express from 'express';
 import { createServer } from 'http';
@@ -90,6 +91,7 @@ function removeMatch(matchId) {
   for (const player of [match.p1,match.p2]) {
     if (matchForUser.get(player.userId) === matchId) matchForUser.delete(player.userId);
   }
+  if (match.p2.truth) releaseTruth();
   activeMatches.delete(matchId);
 }
 
@@ -209,6 +211,11 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
     const p1WonText = winnerTeamText === 'Team 1';
     const p2WonText = winnerTeamText === 'Team 2';
 
+    if (match.p2.truth && !match.arena) {
+      emitToMatch(match,'char:forfeit',{reason:'selection cancelled'});
+      removeMatch(matchId);
+      return true;
+    }
     if (match.private) {
       if (winnerId && match.arena?.game.phase==='over' && (p1WonText?match.p2Char:match.p1Char)==='rainbow')
         await unlockAchievement(winnerId,'online:rainbow');
@@ -262,6 +269,10 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       const humanWon = p1IsBot ? p2Won : p1Won;
       const bot = p1IsBot ? match.p1 : match.p2;
 
+      if (bot.truth) {
+        await learnTruth(human.userId,bot.observed).catch(err => console.error('AI learning failed',err));
+        await pool.query(`UPDATE users SET ${humanWon ? 'losses = losses' : 'wins = wins'} + 1 WHERE id=$1`,[bot.userId]);
+      }
       if (human?.userId) {
         await pool.query(
           `UPDATE users SET ${humanWon ? 'wins' : 'losses'} = ${humanWon ? 'wins' : 'losses'} + 1 WHERE id = $1`,
@@ -271,8 +282,8 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
           'INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
           [
             p1IsBot ? null : match.p1.userId,
-            p2IsBot ? null : match.p2.userId,
-            humanWon ? human.userId : null,
+            match.p2.userId,
+            humanWon ? human.userId : bot.userId,
             p1Rounds,
             p2Rounds,
             0,
@@ -456,13 +467,24 @@ io.on('connection', (socket) => {
     }, 20000);
   };
 
-  const maybeStartMatch = (matchId) => {
+  const maybeStartMatch = async (matchId) => {
     const match = activeMatches.get(matchId);
     if (!match || match.started) return;
     if (!match.p1Ready || !match.p2Ready || !match.p1Map || !match.p2Map) return;
 
     match.stage = resolveMapVote([match.p1Map, match.p2Map]);
     match.started = true;
+    if (match.p2.truth) {
+      let allowed = false;
+      try { allowed = await startTruth(); }
+      catch (err) { console.error('Could not confirm daily AI limit',err); }
+      if (activeMatches.get(matchId) !== match || match.resultRecorded) return;
+      if (!allowed) {
+        emitToMatch(match,'char:forfeit',{reason:'AI unavailable'});
+        removeMatch(matchId);
+        return;
+      }
+    }
     match.arena = startArena(match, (state, reliable) => {
       const room = io.to(socketIdsForMatch(match));
       (reliable ? room : room.volatile).emit('state:sync', { matchId, state });
@@ -706,10 +728,14 @@ io.on('connection', (socket) => {
       await createOnline1v1Match(opponent, queuePlayer);
     } else {
       queuePlayer.botTimer = setTimeout(async () => {
-        const index = matchmakingQueue.findIndex((player) => player.socketId === socket.id);
-        if (index === -1) return;
+        const agent = await findTruth(userId);
+        const index = matchmakingQueue.indexOf(queuePlayer);
+        if (index === -1) {
+          if (agent) releaseTruth();
+          return;
+        }
         const [waitingPlayer] = matchmakingQueue.splice(index, 1);
-        await createOnline1v1Match(waitingPlayer, createBotOpponent(), { bot: true }).catch((err) => console.error('bot match err', err));
+        await createOnline1v1Match(waitingPlayer, {...createBotOpponent(), ...agent}, { bot: true }).catch((err) => console.error('bot match err', err));
       }, 15000);
       matchmakingQueue.push(queuePlayer);
     }
@@ -932,6 +958,7 @@ io.on('connection', (socket) => {
 async function start() {
   try {
     await initializeDatabase();
+    await initializeTruth();
     console.log('Database ready');
 
     httpServer.listen(PORT, () => {

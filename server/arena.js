@@ -16,6 +16,7 @@ export function onlineConfig(match) {
 // No client clock, hit report, snapshot, score or slot is trusted.
 export function startArena(match,broadcast,complete) {
   const g=createMatch(onlineConfig(match))
+  if (match.p2.truth) g.scouting = {prior:match.p2.habits, observed:match.p2.observed}
   const queues={p1:[],p2:[]}
   let last=performance.now()
   let lastFatalTick=-1

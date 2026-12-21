@@ -9,6 +9,19 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS truth_days (
+  day_key TEXT PRIMARY KEY,
+  games INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS truth_habits (
+  opponent INTEGER PRIMARY KEY,
+  high REAL NOT NULL,
+  low REAL NOT NULL,
+  jumps REAL NOT NULL,
+  samples REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS applied_migrations (
   name TEXT PRIMARY KEY
 );
