@@ -24,7 +24,7 @@ test('keyboard, both standard pad directions and custom bindings match the displ
   for(const dir of ['dpad','left-stick']) {
     const {g,p}=setup()
     const read=k=>readActions({['xbox:'+k]:true},{},DEFAULT_P1_CONTROLLER)
-    for(const k of [dir+'-left',dir+'-right','x']) step(g,{p1:read(k)})
+    for(const k of [dir+'-left',dir+'-right','b']) step(g,{p1:read(k)})
     assert.equal(p.action.move.id,'fireball')
     assert.deepEqual(read('lt'),{breaker:true})
     assert.deepEqual(read('rb'),{throw:true})
@@ -32,7 +32,7 @@ test('keyboard, both standard pad directions and custom bindings match the displ
   const saved=migrate({punch:'h',kick:'n',special1:'m',special2:'u'},DEFAULT_P1)
   assert.equal(commandText('BF2',saved,'keyboard',1),'Back \u203a Forward \u203a Low Punch (N)')
   assert.equal(commandText('BF2',saved,'keyboard',-1),'Back \u203a Forward \u203a Low Punch (N)')
-  assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'\u25b3 , \u25b3 , \u25a1')
+  assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'\u25b3 , \u25b3 , \u25cb')
   const {g,p}=setup()
   for (const k of ['a','d','n']) step(g,{p1:readActions({[k]:true},saved)})
   assert.equal(p.action.move.id,'fireball')
@@ -335,8 +335,14 @@ test('the airborne halo connects above Red and misses a grounded target',()=>{
 
 test('controller defaults migrate once and leave custom controls intact',()=>{
   const pad=DEFAULT_P1_CONTROLLER
-  assert.deepEqual([pad.attack1,pad.attack2,pad.attack3,pad.attack4],['xbox:y','xbox:x','xbox:b','xbox:a'])
-  const old={...pad,attack1:pad.attack2,attack2:pad.attack1,attack3:pad.attack4,attack4:pad.attack3}
+  assert.deepEqual([pad.attack1,pad.attack2,pad.attack3,pad.attack4],['xbox:y','xbox:b','xbox:x','xbox:a'])
+  assert.equal(commandText('1',pad,'xbox'),'High Punch (Y)')
+  assert.equal(commandText('2',pad,'xbox'),'Low Punch (B)')
+  const old={...pad,attack1:'xbox:x',attack2:'xbox:y',attack3:'xbox:a',attack4:'xbox:b'}
+  assert.deepEqual(upgradeController({...pad,attack2:'xbox:x',attack3:'xbox:b'},3),pad)
+  assert.deepEqual(upgradeController({...pad,attack1:'xbox:b',attack2:'xbox:y'},3),pad)
+  const customPad={...pad,attack2:'xbox:x',attack3:'xbox:b',block:'xbox:lb'}
+  assert.deepEqual(upgradeController(customPad,3),customPad)
   assert.deepEqual(upgradeController(old),pad)
   const custom={...old,block:'xbox:lb'}
   assert.deepEqual(upgradeController(custom),custom)

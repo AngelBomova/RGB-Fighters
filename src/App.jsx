@@ -301,8 +301,10 @@ const toggleFullscreen = async () => {
   });
   const [p1ControllerBinds, setP1ControllerBinds] = useState(() => {
     try {
-      const saved=localStorage.getItem("rgb_fighters_controller_binds_p1_v3");
+      const saved=localStorage.getItem("rgb_fighters_controller_binds_p1_v4");
       if (saved) return migrate(JSON.parse(saved), DEFAULT_P1_CONTROLLER);
+      const previous=localStorage.getItem("rgb_fighters_controller_binds_p1_v3");
+      if (previous) return upgradeController(JSON.parse(previous),3);
       return upgradeController(JSON.parse(localStorage.getItem("rgb_fighters_controller_binds_p1_v2")));
     } catch { return DEFAULT_P1_CONTROLLER; }
   });
@@ -321,7 +323,7 @@ const toggleFullscreen = async () => {
   useEffect(() => {
     p1ControllerBindsRef.current = p1ControllerBinds;
     try {
-      localStorage.setItem("rgb_fighters_controller_binds_p1_v3", JSON.stringify(p1ControllerBinds));
+      localStorage.setItem("rgb_fighters_controller_binds_p1_v4", JSON.stringify(p1ControllerBinds));
     } catch { /* Continue if browser storage or media is unavailable. */ }
   }, [p1ControllerBinds]);
 
