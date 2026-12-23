@@ -99,7 +99,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
     {low && <p className="text-sm mb-2 text-blue-900">
       <b>50/50</b> &middot; {commands(overhead.command)} overhead &middot; {commands(low.command)} low
     </p>}
-    <div className="overflow-auto rounded-xl border" style={{maxHeight:'39vh'}} ref={panel}>
+    <div className="overflow-auto rounded-xl border" style={{maxHeight:training ? 'clamp(125px, calc(90vh - 400px), 39vh)' : '39vh'}} ref={panel}>
       {tab===3 && <div className="p-6 bg-slate-950 text-white">
         <p className="text-xs font-bold tracking-widest text-red-400">FATAL ERROR I</p>
         <h3 className="text-2xl font-bold my-2">{rows[0].name}</h3>
@@ -146,11 +146,26 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
       orange:'Repeat the harpoon command while tethered to pull and stun for 2 seconds, even during cooldown.',
       green:'Hold Regenerate for 1.7 seconds to start healing. Release to stop.',
     }[p.color]}</p>}
-    {training && <div className="flex gap-4 items-center flex-wrap mt-4 text-sm">
+    {training && <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+      <h3 className="mb-2 font-semibold">Practice settings</h3>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
       <label>Dummy <select className="p-1 border rounded" value={training.guard} onChange={e=>onTrain({guard:e.target.value})}>
         {Object.entries({off:'Idle',duck:'Crouch',stand:'Stand block',low:'Low block',auto:'Auto block'}).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select></label>
       {['boxes','frames'].map(k=><label key={k}><input type="checkbox" checked={training[k]} onChange={e=>onTrain({[k]:e.target.checked})}/> {k==='boxes'?'Hitboxes':'Frame data'}</label>)}
+      <label><input type="checkbox" checked={training.history} onChange={e=>onTrain({history:e.target.checked})}/> Input history</label>
+      <label>Speed <select className="p-1 border rounded" value={training.speed} onChange={e=>onTrain({speed:Number(e.target.value)})}>
+        <option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option>
+      </select></label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 pt-3">
+        <label>Reset position <select className="p-1 border rounded" value={training.position} onChange={e=>onTrain({position:e.target.value})}>
+          <option value="standard">Standard</option><option value="close">Close range</option><option value="corner">Corner</option>
+        </select></label>
+        <label><input type="checkbox" checked={training.reverse} onChange={e=>onTrain({reverse:e.target.checked})}/> Start on right</label>
+        <label><input type="checkbox" checked={training.autoReset} onChange={e=>onTrain({autoReset:e.target.checked})}/> Auto-reset after KO</label>
+      </div>
+      <p className="mt-2 text-xs text-slate-600">Use Refresh to apply the starting position.{training.history && ' Newest input appears first. Gap shows frames since the previous press.'}</p>
     </div>}
   </section>
 }

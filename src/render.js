@@ -1,3 +1,4 @@
+import { drawPractice } from './practice.js'
 import { renderFatal, drawScattergun } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
 import { active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
@@ -368,6 +369,7 @@ export function render(canvas,g,terrain,image,training) {
     ctx.fillStyle='#7dd3fc';ctx.font='italic 900 26px Arial'
     ctx.fillText('SECOND CHANCE',450,146)
   }
+  if (training && !g.drill && g.phase==='fight') drawPractice(ctx,g,training)
   if (training?.frames && g.phase==='fight') {
     const [p,q]=g.fighters,m=p.lastMove
     ctx.fillStyle='#091329e6';ctx.fillRect(268,18,364,48)

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { createMatch, newRound, practiceFatal } from '../server/combat/match.js'
+import { createMatch } from '../server/combat/match.js'
 import { hasSecondFatal } from '../server/combat/access.js'
 import { gameDriver, fatalPlayback } from './gameLogic.js'
 import { render } from './render.js'
@@ -27,7 +27,7 @@ export function useArena(enabled,config,restart,refs,events) {
     const image=new Image()
     image.src=backgrounds[config.stage]
     let previous='',request,last
-    const {capture,advance}=gameDriver(game,match,refs,playSfx)
+    const {capture,advance,refresh}=gameDriver(game,match,refs,playSfx)
     inputRef.current=capture
     function keyboard(e) {
       if (listeningForRef.current || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName) || e.target?.isContentEditable) return
@@ -41,7 +41,7 @@ export function useArena(enabled,config,restart,refs,events) {
       keysPressed.current[k]=down
       capture()
     }
-    practiceRefreshRef.current=(drill=false)=>drill?practiceFatal(game):newRound(game,true)
+    practiceRefreshRef.current=refresh
     const playback=fatalPlayback()
     const loop=now=>{
       const dt=last===undefined?0:now-last

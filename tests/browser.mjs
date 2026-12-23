@@ -11,7 +11,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 const root=mkdtempSync(join(tmpdir(),'rgb-ui-'))
 const server=createServer((req,res)=>{
   const path=req.url==='/'?'/index.html':req.url
-  if (/^\/(server\/combat\/[a-z]+|src\/(render|projectiles|fatal))\.js$/.test(path)) {
+  if (/^\/(server\/combat\/[a-z]+|src\/(render|projectiles|fatal|practice|bindings))\.js$/.test(path)) {
     res.setHeader('Content-Type','text/javascript')
     res.end(readFileSync('.'+path))
     return
@@ -151,6 +151,38 @@ try {
   assert.ok(await run("document.querySelector('aside').children.length===4"))
   await click('Refresh')
   await wait(100)
+  await click('Move List')
+  const choose=async (name,value)=>run(`(()=>{
+    const el=[...document.querySelectorAll('label')].find(l=>l.textContent.includes('${name}'))
+    const select=el.querySelector('select')
+    if(!select) return el.querySelector('input').click()
+    select.value='${value}'
+    select.dispatchEvent(new Event('change',{bubbles:true}))
+  })()`)
+  await choose('Input history')
+  await choose('Speed','0.5')
+  await choose('Reset position','corner')
+  await choose('Start on right')
+  await choose('Auto-reset')
+  await capture('practice-settings')
+  await click('Close')
+  await click('Refresh')
+  await run('checkLabels.length=0')
+  await press('s',true)
+  await press('o',true)
+  await wait(180)
+  await press('o',false)
+  await press('s',false)
+  assert.ok(await run("checkLabels.includes('INPUTS   50%') && checkLabels.some(s=>String(s).endsWith('+ O'))"))
+  await capture('practice-inputs')
+  await click('Move List')
+  await choose('Input history')
+  await choose('Speed','1')
+  await choose('Reset position','standard')
+  await choose('Start on right')
+  await choose('Auto-reset')
+  await click('Close')
+  await click('Refresh')
   // Simulate the browser's standard Gamepad API, including Menu and D-pad edges.
   await run("window.pad={id:'DualSense',buttons:[],axes:[0,0,0,0]};Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]})")
   const tap=async index=>{

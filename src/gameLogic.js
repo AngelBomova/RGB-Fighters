@@ -1,3 +1,4 @@
+import { checkPracticeKO, positionPractice, recordInputs, resetPractice } from './practice.js'
 import { fixedClock, step } from '../server/combat/match.js'
 import { queueInput } from '../server/combat/input.js'
 import { readActions } from './bindings.js'
@@ -19,6 +20,8 @@ export function fatalPlayback() {
 // only sends action changes and never advances a second copy of that match.
 export function gameDriver(game,match,refs,playSfx) {
   const {pausedRef,keysPressed,p1BindsRef,p2BindsRef,p1ControllerBindsRef,socketRef,trainingRef}=refs
+  const practice=!match && game.config.practiceDummy
+  if (practice) positionPractice(game,trainingRef.current)
   const pending={p1:[],p2:[]}
   let sent=''
   const capture=()=>{
@@ -35,10 +38,25 @@ export function gameDriver(game,match,refs,playSfx) {
       queueInput(pending.p2,readActions(pressed,p2BindsRef.current))
     }
   }
-  const advance=fixedClock(()=>{
+  const run=fixedClock(()=>{
     game.training=trainingRef.current
+    if (practice && !game.drill && game.phase==='fight' && game.training.history) {
+      const device=refs.deviceRef.current
+      const binds=device==='keyboard' ? p1BindsRef.current : p1ControllerBindsRef.current
+      recordInputs(game,pending.p1,binds,device)
+    }
     step(game,{p1:pending.p1.splice(0),p2:pending.p2.splice(0)})
     game.sounds.splice(0).forEach(playSfx)
+    if (practice) checkPracticeKO(game,game.training)
   })
-  return {capture,advance}
+  const advance=ms=>{
+    const slow=practice && !game.drill && game.phase==='fight'
+    run(ms*(slow ? trainingRef.current.speed || 1 : 1))
+  }
+  const refresh=(drill=false)=>{
+    if (!practice) return
+    pending.p1.length=pending.p2.length=0
+    resetPractice(game,trainingRef.current,drill)
+  }
+  return {capture,advance,refresh}
 }

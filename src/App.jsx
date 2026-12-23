@@ -143,7 +143,7 @@ function FighterGame() {
   const remoteRef = useRef(null);
   const inputRef = useRef(null);
   const deviceRef = useRef("keyboard");
-  const trainingRef = useRef({guard:"off", boxes:false, frames:false});
+  const trainingRef = useRef({guard:"off", boxes:false, frames:false, history:false, speed:1, autoReset:false, position:"standard", reverse:false});
   const [training, setTraining] = useState(trainingRef.current);
   const [moveSlot,setMoveSlot] = useState("p1");
   const [pins,setPins] = useState([]);
@@ -2521,7 +2521,7 @@ const toggleFullscreen = async () => {
   if (menuStep === "opp1") {
     const title = mode === "practice" ? "Choose Dummy Color" : mode === "coop" ? "Choose Opponent 1" : "Choose Opponent";
     const subtitle =
-      mode === "practice" ? "Dummy doesn’t fight back. 100 HP, (use Refresh to bring it back)." : "Pick AI Fighter";
+      mode === "practice" ? "Use the Move List to adjust speed, input history and dummy resets." : "Pick AI Fighter";
 
     return (
       <Layout>

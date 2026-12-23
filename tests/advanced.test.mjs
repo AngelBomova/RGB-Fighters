@@ -5,7 +5,7 @@ import { books, roster } from '../server/combat/moves.js'
 import { resolve } from '../server/combat/hits.js'
 import { queueInput } from '../server/combat/input.js'
 import { stages } from '../server/combat/arena.js'
-import { fatalPlayback } from '../src/gameLogic.js'
+import { fatalPlayback, gameDriver } from '../src/gameLogic.js'
 import { onlineConfig } from '../server/arena.js'
 import { readActions, DEFAULT_P1, DEFAULT_P2, upgradeKeyboard, DEFAULT_P1_CONTROLLER, commandText, migrate, upgradeController } from '../src/bindings.js'
 
@@ -443,4 +443,77 @@ test('every fighter shares the same attack inputs on both keyboards and controll
       if(command==='D2') assert.equal(p.action.move.pose,'cross')
     }
   }
+})
+
+function practiceDriver(practiceDummy=true) {
+  const game=createMatch({practiceDummy,stage:'sky',
+    humans:[{slot:'p1',team:1,color:'red'}],
+    ai:[{slot:'dummy',team:2,color:'blue',dummy:true}]})
+  const settings={position:'corner',reverse:true,autoReset:true,history:true,speed:.5}
+  const refs={trainingRef:{current:settings},pausedRef:{current:false},keysPressed:{current:{}},
+    p1BindsRef:{current:DEFAULT_P1},p2BindsRef:{current:DEFAULT_P2},
+    p1ControllerBindsRef:{current:DEFAULT_P1_CONTROLLER},deviceRef:{current:'keyboard'}}
+  const driver=gameDriver(game,null,refs,()=>{})
+  const input=keys=>{refs.keysPressed.current=keys;driver.capture()}
+  return {game,settings,input,...driver}
+}
+
+test('Practice reset positions, timing and KO recovery work without changing the finisher drill',()=>{
+  const {game,settings,input,advance,refresh}=practiceDriver()
+  assert.deepEqual(game.fighters.map(p=>[p.x,p.facing]),[[76,-1],[24,1]])
+  advance(4000)
+  assert.equal(game.phase,'fight')
+  advance(1000)
+  assert.equal(game.tick,270)
+  game.fighters[1].health=0
+  advance(1000)
+  assert.equal(game.fighters[1].health,0)
+  settings.position='close'
+  settings.reverse=false
+  advance(2100)
+  assert.deepEqual(game.fighters.map(p=>[p.x,p.health]),[[424,100],[476,100]])
+  assert.equal(game.shots.length,0)
+  input({o:true})
+  refresh(true)
+  const before=game.tick
+  advance(1000)
+  assert.equal(game.phase,'checkmate')
+  assert.equal(game.tick-before,60)
+  assert.equal(game.remaining,420)
+  assert.equal(game.drill,true)
+  refresh()
+  settings.autoReset=false
+  game.fighters[1].health=0
+  advance(4000)
+  assert.equal(game.fighters[1].health,0)
+})
+
+test('Practice log captures short taps and frame gaps, ignores holds and clears on refresh',()=>{
+  const {game,input,advance,refresh}=practiceDriver()
+  refresh()
+  input({s:true})
+  advance(200)
+  input({s:true})
+  input({s:true,o:true})
+  input({})
+  advance(50)
+  assert.equal(game.inputLog.length,2)
+  assert.equal(game.inputLog[0].gap,6)
+  assert.ok(game.inputLog[0].text.endsWith('+ O'))
+  assert.equal(game.fighters[0].action.move.pose,'upper')
+  for(let i=0;i<10;i++) {input({i:true});input({});advance(50)}
+  assert.equal(game.inputLog.length,6)
+  refresh()
+  assert.deepEqual(game.inputLog,[])
+})
+
+test('Practice settings do not affect a regular match',()=>{
+  const {game,advance,refresh,input}=practiceDriver(false)
+  game.phase='fight'
+  input({i:true})
+  advance(1000)
+  refresh()
+  assert.equal(game.tick,60)
+  assert.equal(game.inputLog,undefined)
+  assert.equal(game.fighters[0].x,170)
 })
