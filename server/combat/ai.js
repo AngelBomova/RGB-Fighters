@@ -113,7 +113,7 @@ function chaseLaunch(p,ai,t,s,book,rand,dx) {
   ai.attempt=t.juggle
   if (rand()>=s.juggle) return {}
   // Queue through the normal input buffer, which times the falling catch.
-  if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,book.normals.D1.launch?'D1':'D2')
+  if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,'D1')
   const routes=book.strings.filter(r=>r.hits[0].command==='1' && !r.hits.some(m=>m.gap))
   if (routes.length && rand()<s.string) {
     return keys(p,dial(p,ai,routes[Math.floor(rand()*routes.length)]).command)
@@ -177,7 +177,7 @@ export function think(g,p) {
     ai.bias+=.45*(high-low)/(high+low+10)
     if (!t.threat && t.air && t.vy>0 && t.y<p.y && dy<150 && dx<76 && p.grounded &&
         t.uppercuts<uppercutLimit && (prior.jumps+observed.jumps)>.2*(prior.samples+observed.samples+20))
-      return keys(p,book.normals.D1.launch?'D1':'D2')
+      return keys(p,'D1')
   }
   if (t.threat && rand()<s.defense && !t.juggle) {
     if (t.shot && t.threat==='High' && rand()<s.defense) return ai.held={duck:true}
@@ -196,7 +196,7 @@ export function think(g,p) {
   }
   if (t.down>s.delay+12) return ai.held=dx<62?{[retreat]:true}:travel(g,p,t,ai)
   if (t.air && t.vy>0 && t.y<p.y && dy<165 && dx<71 && p.grounded &&
-      t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,book.normals.D1.launch?'D1':'D2')
+      t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,'D1')
   if (dy>68) return ai.held=travel(g,p,t,ai)
   if (!p.grounded && dx<80) return keys(p,pick(['1','2','3','4']))
 

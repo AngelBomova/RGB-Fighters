@@ -4,7 +4,7 @@ import { createMatch } from '../server/combat/match.js';
 import { drawChampion } from './render';
 import Customize from './Customize';
 import MoveList from './MoveList';
-import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandText, localSlot, visiblePins, migrate, upgradeController } from './bindings';
+import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandText, localSlot, visiblePins, migrate, upgradeKeyboard, upgradeController } from './bindings';
 import homepageUrl from "./assets/homepage.png";
 import rgbLogoUrl from "./assets/RGBlogo.png";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -287,22 +287,26 @@ const toggleFullscreen = async () => {
   const [matchWinnerText, setMatchWinnerText] = useState(null);
   const loadBinds = (key, fallback) => {
     try {
-      return migrate(JSON.parse(localStorage.getItem(key)), fallback);
+      const saved=localStorage.getItem(key)
+      if (saved) return migrate(JSON.parse(saved), fallback)
+      return upgradeKeyboard(JSON.parse(localStorage.getItem(key.replace('_v5','_v4'))),fallback)
     } catch {
       return fallback;
     }
   };
 
 
-  const [p1Binds, setP1Binds] = useState(() => loadBinds("rgb_fighters_keybinds_p1_v4", DEFAULT_P1));
+  const [p1Binds, setP1Binds] = useState(() => loadBinds("rgb_fighters_keybinds_p1_v5", DEFAULT_P1));
   const [p2Binds, setP2Binds] = useState(() => {
-    const binds = loadBinds("rgb_fighters_keybinds_p2_v4", DEFAULT_P2);
+    const binds = loadBinds("rgb_fighters_keybinds_p2_v5", DEFAULT_P2);
     return Object.fromEntries(Object.entries(binds).map(([k,v]) => [k,Object.values(p1Binds).includes(v) ? "" : v]));
   });
   const [p1ControllerBinds, setP1ControllerBinds] = useState(() => {
     try {
-      const saved=localStorage.getItem("rgb_fighters_controller_binds_p1_v4");
+      const saved=localStorage.getItem("rgb_fighters_controller_binds_p1_v5");
       if (saved) return migrate(JSON.parse(saved), DEFAULT_P1_CONTROLLER);
+      const v4=localStorage.getItem("rgb_fighters_controller_binds_p1_v4");
+      if (v4) return upgradeController(JSON.parse(v4),4);
       const previous=localStorage.getItem("rgb_fighters_controller_binds_p1_v3");
       if (previous) return upgradeController(JSON.parse(previous),3);
       return upgradeController(JSON.parse(localStorage.getItem("rgb_fighters_controller_binds_p1_v2")));
@@ -316,14 +320,14 @@ const toggleFullscreen = async () => {
   useEffect(() => {
     p1BindsRef.current = p1Binds;
     try {
-      localStorage.setItem("rgb_fighters_keybinds_p1_v4", JSON.stringify(p1Binds));
+      localStorage.setItem("rgb_fighters_keybinds_p1_v5", JSON.stringify(p1Binds));
     } catch { /* Continue if browser storage or media is unavailable. */ }
   }, [p1Binds]);
 
   useEffect(() => {
     p1ControllerBindsRef.current = p1ControllerBinds;
     try {
-      localStorage.setItem("rgb_fighters_controller_binds_p1_v4", JSON.stringify(p1ControllerBinds));
+      localStorage.setItem("rgb_fighters_controller_binds_p1_v5", JSON.stringify(p1ControllerBinds));
     } catch { /* Continue if browser storage or media is unavailable. */ }
   }, [p1ControllerBinds]);
 
@@ -342,7 +346,7 @@ const toggleFullscreen = async () => {
   useEffect(() => {
     p2BindsRef.current = p2Binds;
     try {
-      localStorage.setItem("rgb_fighters_keybinds_p2_v4", JSON.stringify(p2Binds));
+      localStorage.setItem("rgb_fighters_keybinds_p2_v5", JSON.stringify(p2Binds));
     } catch { /* Continue if browser storage or media is unavailable. */ }
   }, [p2Binds]);
 

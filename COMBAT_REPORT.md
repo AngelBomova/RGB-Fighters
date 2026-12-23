@@ -8,16 +8,16 @@ The shared 60 Hz match runs locally for offline modes and in Node for online mat
 |---|---|---|---|---|
 | Left / right | A / D | ← / → | D-pad or left stick | D-pad or left stick |
 | Jump / crouch | W / S | ↑ / ↓ | Up / down | Up / down |
-| Block | P | 0 | RT | R2 |
-| 1 · High punch | I | 1 | Y | Triangle |
-| 2 · Low punch | O | 2 | X | Square |
-| 3 · High kick | K | 3 | B | Circle |
-| 4 · Low kick | L | 4 | A | Cross |
+| Block | P | 6 | RT | R2 |
+| 1 · High punch | O | 7 | Y | Triangle |
+| 2 · Low punch | I | 8 | X | Square |
+| 3 · High kick | L | 9 | A | Cross |
+| 4 · Low kick | K | 0 | B | Circle |
 | Forward throw | [ | ] | RB | R1 |
 | Combo breaker | Enter | 5 | LT | L2 |
 | Move List | Escape or Move List | Same | Menu | Options |
 
-The first connected standard gamepad controls the local player, including when assigned to the right side online. Local P2 remains keyboard-only. Previously blank P2 keys get defaults. Old punch, kick, first special and second special bindings migrate to 1–4. Existing duplicate bindings can leave an action unbound. Check Settings after migrating. Menu is reserved. In a match, Move List sits beside Settings and shows current attack bindings and relative directions. Pin up to five moves per match with the pin button or A on Xbox. Fatal Errors cannot be pinned. Left/right switches tabs, up/down scrolls and Page Up/Down or the right bumper switches local players.
+The first connected standard gamepad controls the local player, including when assigned to the right side online. Local P2 remains keyboard-only. Stock layouts update automatically. Custom layouts keep their assigned buttons. Old punch, kick, first special and second special bindings migrate to 1–4. Existing duplicate bindings can leave an action unbound. Check Settings after migrating. Menu is reserved. In a match, Move List sits beside Settings and shows current attack bindings and relative directions. Pin up to five moves per match with the pin button or A on Xbox. Fatal Errors cannot be pinned. Left/right switches tabs, up/down scrolls and Page Up/Down or the right bumper switches local players.
 
 F means toward the opponent, B means away, D means down and J means airborne. A two-direction command like FB1 means forward, back, then 1. F3 means forward and 3 together. Release down between taps for DD. Use D1 for a high uppercut, D2 for the body poke, D4 for the ankle poke and B4 for sweep. Down + jump drops through a platform. Attack button names do not determine the required guard.
 

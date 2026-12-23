@@ -7,7 +7,7 @@ import { queueInput } from '../server/combat/input.js'
 import { stages } from '../server/combat/arena.js'
 import { fatalPlayback } from '../src/gameLogic.js'
 import { onlineConfig } from '../server/arena.js'
-import { readActions, DEFAULT_P1, DEFAULT_P1_CONTROLLER, commandText, migrate, upgradeController } from '../src/bindings.js'
+import { readActions, DEFAULT_P1, DEFAULT_P2, upgradeKeyboard, DEFAULT_P1_CONTROLLER, commandText, migrate, upgradeController } from '../src/bindings.js'
 
 function setup(color='red',x=145) {
   const g=createMatch({stage:'default',humans:[{team:1,slot:'p1',color},{team:2,slot:'p2',color:'blue'}],ai:[]})
@@ -24,7 +24,7 @@ test('keyboard, both standard pad directions and custom bindings match the displ
   for(const dir of ['dpad','left-stick']) {
     const {g,p}=setup()
     const read=k=>readActions({['xbox:'+k]:true},{},DEFAULT_P1_CONTROLLER)
-    for(const k of [dir+'-left',dir+'-right','b']) step(g,{p1:read(k)})
+    for(const k of [dir+'-left',dir+'-right','x']) step(g,{p1:read(k)})
     assert.equal(p.action.move.id,'fireball')
     assert.deepEqual(read('lt'),{breaker:true})
     assert.deepEqual(read('rb'),{throw:true})
@@ -32,7 +32,7 @@ test('keyboard, both standard pad directions and custom bindings match the displ
   const saved=migrate({punch:'h',kick:'n',special1:'m',special2:'u'},DEFAULT_P1)
   assert.equal(commandText('BF2',saved,'keyboard',1),'Back \u203a Forward \u203a Low Punch (N)')
   assert.equal(commandText('BF2',saved,'keyboard',-1),'Back \u203a Forward \u203a Low Punch (N)')
-  assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'\u25b3 , \u25b3 , \u25cb')
+  assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'\u25b3 , \u25b3 , \u25a1')
   const {g,p}=setup()
   for (const k of ['a','d','n']) step(g,{p1:readActions({[k]:true},saved)})
   assert.equal(p.action.move.id,'fireball')
@@ -57,7 +57,7 @@ test('reject stale motions and nonboolean remote fields, keep short taps',()=>{
 })
 
 test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
-  for (const k of ['1','F2','B4','F4','D2']) for (const block of [false,true]) {
+  for (const k of ['1','F2','B4','F4','D1']) for (const block of [false,true]) {
     const {p,q,g}=setup()
     const m=books.red.normals[k]
     strike(p,m)
@@ -74,7 +74,7 @@ test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
     assert.equal(b-a,block?m.block:m.hit,k)
   }
   const {g,p,q}=setup('red',400)
-  step(g,{p1:{duck:true,attack2:true}})
+  step(g,{p1:{duck:true,attack1:true}})
   run(g,21)
   assert.ok(p.action && !p.action.contact)
   q.x=145
@@ -95,7 +95,7 @@ test('late confirmation cancels jab into dash and an air follow-up scales',()=>{
   assert.equal(q.combo.hits,2)
   assert.equal(q.health,94)
   run(g,20)
-  step(g,{p1:{duck:true,attack2:true},p2:{block:true,jump:true,attack1:true}})
+  step(g,{p1:{duck:true,attack1:true},p2:{block:true,jump:true,attack1:true}})
   run(g,26)
   assert.equal(q.juggle,2)
   assert.equal(p.counter.hits,3)
@@ -142,14 +142,14 @@ test('held buttons cannot repeat jumps, breakers, attacks or stale fireballs',()
   run(g,200)
   assert.equal(q.health,95)
   assert.equal(g.shots.length,0)
-  resolve(g,[{p,q,m:books.red.normals.D2}])
+  resolve(g,[{p,q,m:books.red.normals.D1}])
   step(g)
   assert.equal(q.breakers,3)
   step(g,{p2:{}})
   step(g,{p2:{breaker:true}})
   assert.equal(q.breakers,2)
   run(g,40)
-  resolve(g,[{p,q,m:books.red.normals.D2}])
+  resolve(g,[{p,q,m:books.red.normals.D1}])
   step(g)
   assert.equal(q.breakers,2)
 })
@@ -300,7 +300,7 @@ test('corner pressure gives the defender a gap and pushes the attacker back',()=
 test('twelfth airborne contact forces a landing and a single wake-up',()=>{
   const {g,p,q}=setup()
   for (let i=0;i<12;i++) {
-    resolve(g,[{p,q,m:i<2?books.red.normals.D2:books.red.normals[1]}])
+    resolve(g,[{p,q,m:i<2?books.red.normals.D1:books.red.normals[1]}])
     run(g,g.stop+2)
   }
   assert.ok(q.protect && q.vy>0)
@@ -335,13 +335,14 @@ test('the airborne halo connects above Red and misses a grounded target',()=>{
 
 test('controller defaults migrate once and leave custom controls intact',()=>{
   const pad=DEFAULT_P1_CONTROLLER
-  assert.deepEqual([pad.attack1,pad.attack2,pad.attack3,pad.attack4],['xbox:y','xbox:b','xbox:x','xbox:a'])
+  assert.deepEqual([pad.attack1,pad.attack2,pad.attack3,pad.attack4],['xbox:y','xbox:x','xbox:a','xbox:b'])
   assert.equal(commandText('1',pad,'xbox'),'High Punch (Y)')
-  assert.equal(commandText('2',pad,'xbox'),'Low Punch (B)')
+  assert.equal(commandText('2',pad,'xbox'),'Low Punch (X)')
   const old={...pad,attack1:'xbox:x',attack2:'xbox:y',attack3:'xbox:a',attack4:'xbox:b'}
-  assert.deepEqual(upgradeController({...pad,attack2:'xbox:x',attack3:'xbox:b'},3),pad)
-  assert.deepEqual(upgradeController({...pad,attack1:'xbox:b',attack2:'xbox:y'},3),pad)
-  const customPad={...pad,attack2:'xbox:x',attack3:'xbox:b',block:'xbox:lb'}
+  assert.deepEqual(upgradeController({...pad,attack3:'xbox:b',attack4:'xbox:a'},3),pad)
+  assert.deepEqual(upgradeController({...pad,attack1:'xbox:b',attack2:'xbox:y',attack3:'xbox:x',attack4:'xbox:a'},3),pad)
+  assert.deepEqual(upgradeController({...pad,attack2:'xbox:b',attack3:'xbox:x',attack4:'xbox:a'},4),pad)
+  const customPad={...pad,attack3:'xbox:b',attack4:'xbox:a',block:'xbox:lb'}
   assert.deepEqual(upgradeController(customPad,3),customPad)
   assert.deepEqual(upgradeController(old),pad)
   const custom={...old,block:'xbox:lb'}
@@ -418,11 +419,28 @@ test('Remote Fatal Error advances through gaps without mutating or rewinding sna
   assert.equal(play(first,204).remaining,300)
 })
 
-test('Every fighter uses down + O for uppercut and down + I for poke',()=>{
-  for(const color of roster) for(const [key,pose] of [['o','upper'],['i','cross']]) {
-    const {g,p}=setup(color)
-    step(g,{p1:readActions({s:true,[key]:true},DEFAULT_P1)})
-    assert.equal(p.action.move.pose,pose,color)
-    assert.equal(p.action.move,books[color].normals[key==='o'?'D2':'D1'])
+test('old keyboard defaults upgrade once and custom keys survive',()=>{
+  const old1={...DEFAULT_P1,attack1:'i',attack2:'o',attack3:'k',attack4:'l'}
+  const old2={...DEFAULT_P2,block:'0',attack1:'1',attack2:'2',attack3:'3',attack4:'4'}
+  assert.deepEqual(upgradeKeyboard(old1,DEFAULT_P1),DEFAULT_P1)
+  assert.deepEqual(upgradeKeyboard(old2,DEFAULT_P2),DEFAULT_P2)
+  const custom={...old1,attack1:'j'}
+  assert.deepEqual(upgradeKeyboard(custom,DEFAULT_P1),custom)
+  assert.equal(DEFAULT_P2.block,'6')
+})
+
+test('every fighter shares the same attack inputs on both keyboards and controller',()=>{
+  for(const [binds,keys] of [[DEFAULT_P1,'oilk'],[DEFAULT_P2,'7890'],[DEFAULT_P1_CONTROLLER,'yxab']]) {
+    for(const color of roster) for(const dir of ['','D','F','B','J']) for(const [i,key] of [...keys].entries()) {
+      const {g,p}=setup(color)
+      const pressed={[binds===DEFAULT_P1_CONTROLLER?'xbox:'+key:key]:true}
+      if(dir==='J') { p.grounded=false; p.y-=70 }
+      else if(dir) pressed[binds[{D:'duck',F:'moveRight',B:'moveLeft'}[dir]]]=true
+      step(g,{p1:readActions(pressed,binds)})
+      const command=dir+(i+1)
+      assert.equal(p.action?.move,books[color].normals[command],color+' '+command+' '+key)
+      if(command==='D1') assert.equal(p.action.move.pose,'upper')
+      if(command==='D2') assert.equal(p.action.move.pose,'cross')
+    }
   }
 })
