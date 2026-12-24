@@ -79,7 +79,7 @@ export function nextAttack(p,tick,target) {
       continue
     }
     if (special && (p.status.seal || (!pull && p.cooldowns[special.id]) ||
-        (special.id === 'summon' && (p.soloBoss || p.summoned)))) {
+        (special.id === 'summon' && p.summoned))) {
       b.attacks.shift()
       continue
     }

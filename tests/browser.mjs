@@ -89,6 +89,9 @@ try {
     console.log('Simulating Tailwind load event for offline smoke test')
     await run('document.getElementById("tailwind-script")?.onload?.()')
   }
+  await click('Leaderboard')
+  assert.ok(await run("document.body.innerText.includes('Top by Wins') && document.body.innerText.includes('Top by WLR')"))
+  await click('Return Home')
   await click('Customize')
   assert.equal(await run('document.querySelectorAll("section canvas").length'),11)
   await click('Red')
@@ -302,6 +305,9 @@ try {
       continue
     }
     if (username==='Angel') {
+      await click('Achievements')
+      assert.ok(await run("document.body.innerText.includes('Team Ladder')"))
+      await click('Return Home')
       await click('2v2 Team Battle')
       await click('Ladder')
       assert.equal(await run("document.querySelectorAll('section option[value=pink]').length"),2)

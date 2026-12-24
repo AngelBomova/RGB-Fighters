@@ -901,16 +901,16 @@ const toggleFullscreen = async () => {
   useEffect(() => {
     if (mode !== "ladder" || !gameOver || matchWinnerText !== "Team 1" || ladderIndex !== LADDER_BOSS_INDEX) return;
     const authToken = token || (typeof localStorage !== "undefined" ? localStorage.getItem("rgb_token") : null);
-    if (!authToken || !p1Color || difficulty !== "hard") return;
+    if (!authToken || !p1Color || (!teamSetup && difficulty !== "hard")) return;
 
     const achievementKey = `ladder:${p1Color}:${difficulty}`;
     if (ladderAchievementSentRef.current === achievementKey) return;
     ladderAchievementSentRef.current = achievementKey;
 
-    api.unlockLadderAchievement(authToken, p1Color, difficulty)
+    api.unlockLadderAchievement(authToken, p1Color, difficulty, !!teamSetup)
       .then(refreshAchievements)
       .catch(() => {});
-  }, [mode, gameOver, matchWinnerText, ladderIndex, p1Color, difficulty, token]);
+  }, [mode, gameOver, matchWinnerText, ladderIndex, p1Color, difficulty, token, teamSetup]);
 
   const shuffle = (arr) => {
     const a = [...arr];
@@ -1255,6 +1255,11 @@ const toggleFullscreen = async () => {
       }
 
       setMenuStep("friends");
+      return;
+    }
+
+    if (m === "leaderboard") {
+      setMenuStep("leaderboard");
       return;
     }
 
@@ -2013,6 +2018,13 @@ const toggleFullscreen = async () => {
                     <div className="text-sm text-gray-600">{canUseColor(color) ? "Unlocked" : lockTextForColor(color)}</div>
                   </div>
                 ))}
+                <div className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-lg text-gray-900 font-light">Team Ladder</div>
+                    <div className="text-xs text-gray-500 font-light">Win all 10 battles in the 2v2 Ladder on any difficulty.</div>
+                  </div>
+                  <Medal filled={hasAchievement("ladder:team")} color="#facc15" label="2v2" />
+                </div>
                 {LADDER_POOL_COLORS.map((color) => (
                   <div key={color} className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
                     <div>
@@ -2055,6 +2067,15 @@ const toggleFullscreen = async () => {
       </Layout>
     );
   };
+
+  if (mode === "leaderboard") {
+    return <Layout>
+      <section className="w-full max-w-5xl text-center">
+        <Leaderboard />
+        <button onClick={goHome} className="mt-5 rounded-2xl px-6 py-3 bg-white text-gray-900">Return Home</button>
+      </section>
+    </Layout>;
+  }
 
   if (menuStep === "achievements") {
     return <AchievementScreen />;
@@ -2368,6 +2389,7 @@ const toggleFullscreen = async () => {
               { key: "online", title: "1v1 Online", desc: "Play against real players online" },
               { key: "teams", title: "2v2 Team Battle" },
               { key: "friends", title: "Friends List" },
+              { key: "leaderboard", title: "Leaderboard" },
               { key: "customize", title: "Customize" },
               { key: "achievements", title: "Achievements", desc: "Collect them all" },
             ].map((m) => {

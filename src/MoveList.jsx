@@ -114,7 +114,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
           for {rows[1].hold/60} seconds.</p>
         <h3 className="text-2xl font-bold mt-6 mb-2 text-sky-300">Second Chance</h3>
         <p>During Checkmate, tap Duck <kbd>{label(binds.duck,device)}</kbd> five times in two seconds.
-          Your opponent returns with 1 HP and the clock resumes. Once per player per match.</p>
+          Each opposing fighter returns with 1 HP and the clock resumes. Once per player per match.</p>
         {training && <p className="mt-3 text-sm">Close this list and select Fatal Error Practice to rehearse.</p>}
       </div>}
       {tab!==3 && <table className="w-full text-xs text-left whitespace-nowrap tabular-nums">

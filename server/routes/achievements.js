@@ -84,11 +84,14 @@ router.post('/ladder', verifyToken, async (req, res) => {
     const color = String(req.body?.color || '').toLowerCase();
     const difficulty = String(req.body?.difficulty || '').toLowerCase();
 
-    if (!roster.includes(color) || !DIFFICULTIES.has(difficulty)) {
+    const team = req.body?.team === true;
+    const hard = DIFFICULTIES.has(difficulty);
+    if (!roster.includes(color) || (!hard && !(team && ['easy','medium'].includes(difficulty)))) {
       return res.status(400).json({ error: 'Invalid ladder achievement' });
     }
 
-    await unlockAchievement(req.userId, `ladder:${color}:${difficulty}`);
+    if (team) await unlockAchievement(req.userId,'ladder:team');
+    if (hard) await unlockAchievement(req.userId, `ladder:${color}:${difficulty}`);
     res.json({ ok: true });
   } catch (err) {
     console.error('Ladder achievement error:', err);

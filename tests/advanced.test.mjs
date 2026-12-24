@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createMatch, step, newRound, snapshot, teamLadderOpponents } from '../server/combat/match.js'
 import { books, roster } from '../server/combat/moves.js'
 import { resolve } from '../server/combat/hits.js'
-import { queueInput, sample, nextAttack } from '../server/combat/input.js'
+import { queueInput } from '../server/combat/input.js'
 import { stages } from '../server/combat/arena.js'
 import { fatalPlayback, gameDriver } from '../src/gameLogic.js'
 import { nextLadderLevel, onlineConfig } from '../server/arena.js'
@@ -250,13 +250,6 @@ test('team ladders end with both sub-bosses, then a single Rainbow across rounds
         e1Char:enemies[0],e2Char:enemies[1],botDifficulty:'hard'})
       const g=createMatch(cfg)
       for(let round=0;round<2;round++){
-        if(level===9) {
-          const boss=g.fighters[2]
-          sample(boss,{duck:true},1)
-          sample(boss,{},2)
-          sample(boss,{duck:true,attack2:true},3)
-          assert.equal(nextAttack(boss,3),undefined)
-        }
         run(g,255)
         assert.equal(g.phase,'fight')
         assert.deepEqual(g.fighters.map(f=>f.color),['red','blue',...expected])
@@ -267,6 +260,54 @@ test('team ladders end with both sub-bosses, then a single Rainbow across rounds
       assert.equal(g.phase,'checkmate')
       assert.equal(g.winner,1)
     }
+  }
+})
+
+test('Rainbow starts alone and calls a temporary ally at range',()=>{
+  const g=createMatch({ladder:true,difficulty:'hard',humans:[
+    {team:1,slot:'p1',color:'red'},{team:1,slot:'p2',color:'blue'}],
+    ai:[{team:2,slot:'e1',color:'rainbow'}]},()=>.4)
+  assert.equal(g.fighters.length,3)
+  run(g,310)
+  const allies=g.fighters.filter(f=>f.owner==='e1')
+  assert.equal(allies.length,1)
+  assert.equal(allies[0].health,15)
+  assert.ok(g.fighters[2].cooldowns.summon>0)
+})
+
+test('Mercy revives both opponents and leaves a defeated teammate down',()=>{
+  const humans=roster.slice(0,4).map((color,i)=>({color,slot:'f'+i,team:i<2?1:2}))
+  const g=createMatch({humans,ai:[]})
+  g.phase='fight'
+  g.rounds=[0,1]
+  for(const f of g.fighters.slice(0,3)) f.health=0
+  step(g)
+  for(let i=0;i<5;i++) step(g,{f3:[{duck:true},{}]})
+  assert.equal(g.phase,'fight')
+  assert.deepEqual(g.fighters.map(f=>f.health),[1,1,0,100])
+  assert.ok(g.fighters.slice(0,2).every(f=>!f.dizzy && !f.defeat))
+  step(g,{f0:{duck:true},f1:{duck:true}})
+  assert.ok(g.fighters.slice(0,2).every(f=>f.ducking))
+})
+
+test('each CPU difficulty has one 5 percent Mercy chance per Checkmate',()=>{
+  for(const difficulty of ['easy','medium','hard','expert']) {
+    let count=0
+    for(let roll=0;roll<100;roll++){
+      const g=createMatch({difficulty,humans:[{team:1,slot:'p1',color:'red'},{team:1,slot:'p2',color:'blue'}],
+        ai:[{team:2,slot:'e1',color:'green'},{team:2,slot:'e2',color:'white'}]},()=>(roll+.5)/100)
+      g.phase='fight'
+      g.rounds=[0,1]
+      g.fighters[0].health=g.fighters[1].health=0
+      step(g)
+      if(!g.fighters.some(f=>f.ai?.mercy)) continue
+      count++
+      run(g,75)
+      assert.equal(g.phase,'fight')
+      assert.deepEqual(g.fighters.slice(0,2).map(f=>f.health),[1,1])
+      assert.equal(g.fighters.filter(f=>f.usedChance).length,1)
+    }
+    assert.equal(count,5)
   }
 })
 

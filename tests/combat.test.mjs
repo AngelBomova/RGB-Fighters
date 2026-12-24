@@ -242,6 +242,13 @@ test('one difficulty roll for a CPU victory, even when a teammate is present',()
       assert.equal(g.phase,'checkmate')
       for(let t=0;t<400 && g.phase==='checkmate';t++) step(g)
       assert.equal(rolls,0,'must not re-roll during the approach')
+      if (i>=95) {
+        assert.equal(g.phase,'fight')
+        assert.equal(g.fighters[0].health,1)
+        assert.equal(g.secondChance,60)
+        assert.equal(g.fighters.filter(p=>p.usedChance).length,1)
+        continue
+      }
       if (g.phase==='fatal') { fatals++; assert.equal(g.fatal.variant===2,i<expected/2) }
       else {
         assert.equal(g.phase,'defeat')

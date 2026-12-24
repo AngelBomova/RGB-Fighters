@@ -63,7 +63,7 @@ export default function Teams({initial,invite,username,canUse,stages,onInvite,on
       {!ladder && (host || format==='online' || privateRival) && field('stage',remote?'Stage vote':'Stage',Object.fromEntries(stages.map(s=>[s.key,s.name])))}
     </div>}
     <div className="mt-5 flex flex-wrap items-center gap-4 justify-between">
-      <p className="text-sm text-slate-600 max-w-sm">{ladder?'Fight Transparent and Monochrome in battle 9, then take on Rainbow two against one.':format==='online'?'Public wins and losses count. A CPU team steps in after 15 seconds.':privateRival || shared?'Private matches leave your online record unchanged.':rivals?'P1 and P2 lead opposing teams.':'Fight together against two CPU opponents.'}</p>
+      <p className="text-sm text-slate-600 max-w-sm">{ladder?'Complete all 10 battles together to earn the Team Ladder achievement.':format==='online'?'Public wins and losses count. A CPU team steps in after 15 seconds.':privateRival || shared?'Private matches leave your online record unchanged.':rivals?'P1 and P2 lead opposing teams.':'Fight together against two CPU opponents.'}</p>
       <button className="rounded-xl bg-blue-700 text-white font-semibold px-6 py-3" onClick={()=>{
         if(needsLogin) return onLogin()
         if(needInvite) return onInvite(inviteType[format])

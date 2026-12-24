@@ -322,11 +322,13 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       return true;
     }
     if (match.private) {
-      if (match.format==='ladder2v2' && match.level===9 && match.p1.difficulty==='hard' && p1WonText && match.arena?.game.phase==='over') {
-        for(const p of match.players.filter(p=>p.userId))
-          await unlockAchievement(p.userId,'ladder:'+p.character+':'+match.p1.difficulty);
+      if (match.format==='ladder2v2' && match.level===9 && p1WonText && match.arena?.game.phase==='over') {
+        for(const p of [match.p1,match.p2]) {
+          await unlockAchievement(p.userId,'ladder:team');
+          if (match.p1.difficulty==='hard') await unlockAchievement(p.userId,'ladder:'+p.character+':hard');
+        }
       }
-      if (winnerId && match.arena?.game.phase==='over' && (p1WonText?match.p2Char:match.p1Char)==='rainbow')
+      if (match.mode!=='2v2' && winnerId && match.arena?.game.phase==='over' && (p1WonText?match.p2Char:match.p1Char)==='rainbow')
         await unlockAchievement(winnerId,'online:rainbow');
       emitToMatch(match, 'match:result', (socketId) => {
         const player = match.players?.find((entry) => entry.socketId === socketId);

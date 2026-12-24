@@ -46,7 +46,6 @@ export function newRound(g,practiceReset=false) {
     const x=entries.length===2?[170,720][i]:[140,240,670,780][i]
     const old=previous.find(f=>f.id===entry.slot)
     const p=spawn(g,entry,x,practiceReset?3:old?.breakers)
-    if (g.config.ladder && entries.length===3 && p.team===2 && p.color==='rainbow') p.soloBoss=true
     if (old) p.buffer.held=old.buffer.held
     p.usedChance=!practiceReset && !!old?.usedChance
   })
@@ -258,7 +257,8 @@ function checkFinish(g,playing) {
     if (p.owner) continue
     if (!p.usedChance && p.ducks.length>=5) {
       p.usedChance=true
-      if (!g.drill) g.rounds[g.winner-1]--
+      const winningTeam=g.winner
+      if (!g.drill) g.rounds[winningTeam-1]--
       g.winner=null
       g.phase='fight'
       g.drill=false
@@ -274,8 +274,12 @@ function checkFinish(g,playing) {
         f.fatalHold=0
         f.tether=f.marker=null
       }
-      q.health=1
-      q.dizzy=false
+      for (const f of g.fighters) if (f.team!==winningTeam) {
+        f.health=1
+        f.defeat=0
+        f.dizzy=false
+      }
+      separate(g)
       return
     }
     const close=p.grounded && Math.abs(p.x-q.x)<=fatalRange && p.y===q.y
@@ -301,6 +305,14 @@ function trainingKeys(g,p) {
   const high=nearest(g,p)?.action?.move.type
   return {block:['stand','low','auto'].includes(stance),duck:stance==='low' ||
     stance==='duck' || (stance==='auto' && high==='Low')}
+}
+
+function sampleFighter(g,p,keys) {
+  if (g.phase==='checkmate' && !p.usedChance && keys.duck && !p.buffer.held.duck && p.grounded && !p.action) {
+    p.ducks=p.ducks.filter(t=>g.tick-t<=120)
+    p.ducks.push(g.tick)
+  }
+  sample(p,keys,g.clock)
 }
 
 export function step(g,inputs={}) {
@@ -347,11 +359,7 @@ export function step(g,inputs={}) {
             p.buffer.dropTaps=[...taps,g.tick]
           }
         } else p.buffer.dropTaps=[]
-        if (g.phase==='checkmate' && !p.usedChance && keys.duck && !p.buffer.held.duck && p.grounded && !p.action) {
-          p.ducks=p.ducks.filter(t=>g.tick-t<=120)
-          p.ducks.push(g.tick)
-        }
-        sample(p,keys,g.clock)
+        sampleFighter(g,p,keys)
       }
     }
   }
@@ -366,7 +374,7 @@ export function step(g,inputs={}) {
   if (g.phase==='fight' && !g.config.practiceDummy) g.time--
   const playing=g.fighters.filter(p=>p.health>0 && !p.dizzy)
   for (const p of playing) {
-    if (!p.human && !g.stop) sample(p,p.dummy?trainingKeys(g,p):think(g,p),g.clock)
+    if (!p.human && !g.stop) sampleFighter(g,p,p.dummy?trainingKeys(g,p):think(g,p))
     breaker(g,p)
     p.buffer.breaker=false
   }

@@ -20,11 +20,13 @@ export function planFinish(g,loser) {
   if (!actor) return
   const s=profile(actor)
   const roll=g.random()
-  actor.ai={fatal:roll<s.fatal,alternate:roll<s.fatal/2,ready:g.tick+s.delay}
+  const mercy=roll>=.95 && !actor.usedChance
+  actor.ai={mercy,fatal:roll<s.fatal,alternate:roll<s.fatal/2,ready:g.tick+s.delay}
 }
 
 function finishInput(g,p,q) {
   if (!p.ai || g.tick<p.ai.ready || p.action) return {}
+  if (p.ai.mercy) return {duck:(g.tick-p.ai.ready)%12<6}
   const range=p.ai.fatal?fatalRange:52
   if (Math.abs(p.x-q.x)>range) return {[p.x<q.x?'moveRight':'moveLeft']:true}
   return p.ai.fatal?{block:true,duck:p.ai.alternate}:{attack1:!p.buffer.held.attack1}
@@ -87,7 +89,7 @@ function usableSpecial(m,p,t,dx,dy) {
   if (m.id==='downshot') return !p.grounded && t.y>p.y+25 && dx<55
   if (m.id==='reflect') return t.shot
   if (m.id==='heal') return dx>370 && p.health<p.maxHealth-5
-  if (m.id==='summon') return !p.soloBoss && !p.summoned && dx>175
+  if (m.id==='summon') return !p.summoned && dx>120
   if (m.type==='Self') return dx>235 && !p.status[m.id]
   if (m.type==='Counter') return dx<85 && t.threat && !t.shot
   if (m.type==='High' && t.duck && !t.guard) return false
@@ -189,6 +191,15 @@ export function think(g,p) {
       const low=(t.threat==='Low')!==(rand()<s.error)
       return ai.held={block:true,duck:low}
     }
+  }
+  // Favor Call Ally at safe distances without changing the move's cooldown.
+  if (p.color==='rainbow' && p.grounded && !t.threat && !t.juggle &&
+      !p.summoned && !p.cooldowns.summon && !p.status.seal && dx>120 &&
+      g.tick>=(ai.castAt || 0) && rand()<.5) {
+    ai.last='summon'
+    ai.castAt=g.tick+90
+    command(p,ai,'DD2')
+    return {}
   }
   if (p.tether && !t.down && p.color==='orange') {
     command(p,ai,'FB1')

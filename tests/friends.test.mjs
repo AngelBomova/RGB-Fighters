@@ -39,6 +39,12 @@ test('friends, private matches, public teams and simultaneous accepts', {timeout
   assert.deepEqual(health.inviteTypes.sort(),['ladder2v2','online2v2','private1v1','private2v2','versus2v2'])
   const register = username => api(null,'auth/register',{username,password:randomUUID()})
   const [a,b,c] = await Promise.all(['Quartz','Cobalt','Silver'].map(register))
+  const headers={'Content-Type':'application/json',Authorization:'Bearer '+c.token}
+  const clear=await fetch(base+'/api/achievements/ladder',{method:'POST',headers,
+    body:JSON.stringify({color:'blue',difficulty:'easy',team:true})})
+  assert.equal(clear.status,200)
+  const inventory=await (await fetch(base+'/api/achievements',{headers})).json()
+  assert.deepEqual(inventory.achievements,['ladder:team'])
   const inbox = await connect(b,'/friends')
   const changed = once(inbox,'friends:changed')
   await api(a,'/request',{username:'Quartz'},400)
