@@ -10,7 +10,7 @@ function Pick({title,value,onChange,options}) {
   return <label className="block min-w-0 text-sm font-semibold text-slate-600">{title}
     <div className="mt-2 flex items-center gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2">
       {colors[value] && <span className="w-4 h-4 rounded-full border border-slate-300 shrink-0" style={{backgroundColor:colors[value]}}/>}
-      <select value={value} onChange={e=>onChange(e.target.value)} className="w-full bg-transparent capitalize text-base text-slate-900 py-1">
+      <select value={value} onChange={e=>{if(Object.hasOwn(options,e.target.value)) onChange(e.target.value)}} className="w-full bg-transparent capitalize text-base text-slate-900 py-1">
         {Object.entries(options).map(([key,name])=><option key={key} value={key}>{name}</option>)}
       </select>
     </div>
@@ -20,9 +20,16 @@ const list=names=>Object.fromEntries(names.map(c=>[c,c[0].toUpperCase()+c.slice(
 export default function Teams({initial,invite,username,canUse,stages,onInvite,onPlay,onExit,onLogin}) {
   const [format,setFormat]=useState(initial)
   const [kind,setKind]=useState(initial==='single'?'cpu':initial==='offline'?'rival':'local')
+  const ownChoices=selectionColors(username).filter(canUse)
   const choices=selectionColors(username,false).filter(canUse)
-  const [setup,setSetup]=useState({color:selectionColors(username).filter(canUse)[0],partner:'blue',
+  const [picks,setSetup]=useState({color:ownChoices[0],partner:'blue',
     first:'green',second:'yellow',difficulty:'medium',stage:'default'})
+  // Keep the submitted colors in sync with the selectors if access changes.
+  const setup={...picks}
+  if (!ownChoices.includes(setup.color)) setup.color=ownChoices[0]
+  for (const key of ['partner','first','second']) {
+    if (!choices.includes(setup[key])) setup[key]=choices[0]
+  }
   const privateRival=format==='versus'
   const shared=invite && !privateRival
   const ladder=format==='ladder'
@@ -48,7 +55,7 @@ export default function Teams({initial,invite,username,canUse,stages,onInvite,on
     }}/>}
     {needInvite ? <p className="my-5 text-gray-600">{privateRival?'Challenge a friend. Each of you brings a local player or an AI teammate.':'Invite one friend to join your team. Each player picks their own fighter after acceptance.'}</p> :
     <div className="grid grid-cols-2 gap-4 my-5 rounded-2xl bg-slate-50 p-5">
-      {field('color','Your fighter',list(selectionColors(username).filter(canUse)))}
+      {field('color','Your fighter',list(ownChoices))}
       {!shared && field('partner',kind==='local'?'Player 2 fighter':'Your AI teammate')}
       {!ladder && !remote && <>{field('first',rivals?'Player 2 fighter':'Opponent 1')}{field('second',rivals?'P2 AI teammate':'Opponent 2')}</>}
       {format==='single' && invite && host && <>{field('first','Opponent 1')}{field('second','Opponent 2')}</>}
@@ -56,7 +63,7 @@ export default function Teams({initial,invite,username,canUse,stages,onInvite,on
       {!ladder && (host || format==='online' || privateRival) && field('stage',remote?'Stage vote':'Stage',Object.fromEntries(stages.map(s=>[s.key,s.name])))}
     </div>}
     <div className="mt-5 flex flex-wrap items-center gap-4 justify-between">
-      <p className="text-sm text-slate-600 max-w-sm">{ladder?'Fight through 10 teams together.':format==='online'?'Public wins and losses count. A CPU team steps in after 15 seconds.':privateRival || shared?'Private matches leave your online record unchanged.':rivals?'P1 and P2 lead opposing teams.':'Fight together against two CPU opponents.'}</p>
+      <p className="text-sm text-slate-600 max-w-sm">{ladder?'Fight Transparent and Monochrome in battle 9, then take on Rainbow two against one.':format==='online'?'Public wins and losses count. A CPU team steps in after 15 seconds.':privateRival || shared?'Private matches leave your online record unchanged.':rivals?'P1 and P2 lead opposing teams.':'Fight together against two CPU opponents.'}</p>
       <button className="rounded-xl bg-blue-700 text-white font-semibold px-6 py-3" onClick={()=>{
         if(needsLogin) return onLogin()
         if(needInvite) return onInvite(inviteType[format])

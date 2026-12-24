@@ -274,6 +274,8 @@ test('seeded CPU matches make contact and complete on all maps and levels',()=>{
 test('exclusive accounts, regular access and guest slots have distinct selection pools',()=>{
   for (const user of ['Rainbow','Transparent','Monochrome']) {
     assert.equal(forcedColor(user),user.toLowerCase())
+    assert.equal(fighterUnlocked(user,user.toLowerCase(),[],0),true)
+    assert.equal(fighterUnlocked('Angel',user.toLowerCase(),[],100),false)
     assert.deepEqual(selectionColors(user),[user.toLowerCase()])
     assert.deepEqual(selectionColors(user,false),selectionColors())
   }

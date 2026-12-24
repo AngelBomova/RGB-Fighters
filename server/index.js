@@ -1,6 +1,7 @@
 import { forcedColor } from './combat/access.js';
 import { randomUUID } from 'node:crypto';
 import { initializeTruth, findTruth, releaseTruth, startTruth, learnTruth } from './truth.js';
+import { teamLadderOpponents } from './combat/match.js';
 import { startArena } from './arena.js';
 import express from 'express';
 import { createServer } from 'http';
@@ -156,21 +157,28 @@ function cancelTeam(socket) {
   if(entry?.players.some(p=>p.socketId===socket.id)) dropTeam(entry,true);
 }
 
+class LockedTeamFighter extends Error {}
+
+async function requireTeamFighter(socket,color,ownSlot=false) {
+  if (!await unlockedFighter(socket.userId,socket.username,color,ownSlot))
+    throw new LockedTeamFighter('Choose an unlocked fighter for each slot.');
+}
+
 async function teamMember(socket,options={}) {
   const {userId,username}=socket;
   const character=forcedColor(username) || options.color;
-  if(!await unlockedFighter(userId,username,character)) throw new Error('Invalid team fighter');
+  await requireTeamFighter(socket,character,true);
+  const enemies=[options.first ?? 'green',options.second ?? 'yellow'];
+  for (const color of enemies) await requireTeamFighter(socket,color);
   const loadout=await equipped(userId,username,character);
   const stage=STAGES.includes(options.stage)?options.stage:'default';
   const difficulty=['easy','medium','hard'].includes(options.difficulty)?options.difficulty:'medium';
-  const enemies=[options.first,options.second].map(c=>BOT_CHARACTERS.includes(c)?c:randomChoice(BOT_CHARACTERS));
+
   return {socketId:socket.id,userId,username,character,stage,loadout,difficulty,enemies};
 }
 async function partner(socket,options) {
   const character=options.partner;
-  if(!BOT_CHARACTERS.includes(character) ||
-     !await unlockedFighter(socket.userId,forcedColor(socket.username)?'':socket.username,character))
-    throw new Error('Invalid partner');
+  await requireTeamFighter(socket,character);
   const loadout=await equipped(socket.userId,socket.username,character);
   return options.cpu ? {bot:true,character,username:'CPU',loadout} :
     {guest:true,socketId:socket.id,character,username:'Local P2',loadout};
@@ -179,8 +187,7 @@ async function partner(socket,options) {
 function launchTeams(left,right,format,level=0) {
   const host=left[0], ladder=format==='ladder2v2';
   const matchId='team_'+randomUUID();
-  const colors=ladder ? [level===9?'monochrome':level===8?'transparent':BOT_CHARACTERS[level],
-    BOT_CHARACTERS[(level+4)%BOT_CHARACTERS.length]] : host.enemies;
+  const colors=ladder ? teamLadderOpponents(level,BOT_CHARACTERS) : host.enemies;
   const rivals=right || colors.map((character,i)=>({character,bot:true,username:'CPU '+(i+1)}));
   const players=[...left,...rivals].map((p,i)=>({...p,slot:['p1','p2','e1','e2'][i],team:i<2?1:2}));
   const match={matchId,mode:'2v2',private:format!=='online2v2',players,started:true,
@@ -772,6 +779,7 @@ io.on('connection', (socket) => {
         default: return launchTeams([first,second],null,invite.invite_type);
       }
     } catch (err) {
+      if (err instanceof LockedTeamFighter) return reject(err.message);
       console.error('private join error',err);
       if (session) clearPrivate(session,'Could not join private match.');
       else reject('Could not join private match.');
@@ -787,8 +795,8 @@ io.on('connection', (socket) => {
           matchForUser.has(socket.userId) || matchmakingQueue.some(p=>p.userId===socket.userId))
         return socket.emit('match:error',{error:'You are already playing.'});
       queueTeam(players);
-    } catch {
-      socket.emit('match:error',{error:'Choose unlocked fighters for both slots.'});
+    } catch (err) {
+      socket.emit('match:error',{error:err instanceof LockedTeamFighter ? err.message : 'Could not join the team queue.'});
     }
   });
 

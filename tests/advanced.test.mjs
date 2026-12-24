@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMatch, step, newRound, snapshot } from '../server/combat/match.js'
+import { createMatch, step, newRound, snapshot, teamLadderOpponents } from '../server/combat/match.js'
 import { books, roster } from '../server/combat/moves.js'
 import { resolve } from '../server/combat/hits.js'
-import { queueInput } from '../server/combat/input.js'
+import { queueInput, sample, nextAttack } from '../server/combat/input.js'
 import { stages } from '../server/combat/arena.js'
 import { fatalPlayback, gameDriver } from '../src/gameLogic.js'
 import { onlineConfig } from '../server/arena.js'
@@ -215,6 +215,40 @@ test('practice refresh, auto guard, timer win, simultaneous KO, online bot and t
     assert.equal(match.fighters.filter(f=>f.human).length,team?2:1)
     assert.equal(match.fighters.length,team?4:2)
     assert.ok(!JSON.stringify(snapshot(match)).includes('"buffer"'))
+  }
+})
+
+test('team ladders end with both sub-bosses, then a single Rainbow across rounds',()=>{
+  for(const order of [roster.slice(0,8).reverse(),roster.slice(0,11)]) {
+    for(let level=0;level<8;level++) {
+      assert.deepEqual(teamLadderOpponents(level,order),[order[level],order[(level+4)%order.length]])
+    }
+    for(const [level,expected] of [[8,['transparent','monochrome']],[9,['rainbow']]]) {
+      const enemies=teamLadderOpponents(level,order)
+      assert.deepEqual(enemies,expected)
+      const players=[{slot:'p1',team:1},{slot:'p2',team:1},
+        ...enemies.map((_,i)=>({slot:'e'+(i+1),team:2,bot:true}))]
+      const cfg=onlineConfig({mode:'2v2',format:'ladder2v2',players,p1Char:'red',p2Char:'blue',
+        e1Char:enemies[0],e2Char:enemies[1],botDifficulty:'hard'})
+      const g=createMatch(cfg)
+      for(let round=0;round<2;round++){
+        if(level===9) {
+          const boss=g.fighters[2]
+          sample(boss,{duck:true},1)
+          sample(boss,{},2)
+          sample(boss,{duck:true,attack2:true},3)
+          assert.equal(nextAttack(boss,3),undefined)
+        }
+        run(g,255)
+        assert.equal(g.phase,'fight')
+        assert.deepEqual(g.fighters.map(f=>f.color),['red','blue',...expected])
+        for(const f of g.fighters) if(f.team===2) f.health=0
+        step(g)
+        if(!round) run(g,120)
+      }
+      assert.equal(g.phase,'checkmate')
+      assert.equal(g.winner,1)
+    }
   }
 })
 

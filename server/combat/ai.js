@@ -87,7 +87,7 @@ function usableSpecial(m,p,t,dx,dy) {
   if (m.id==='downshot') return !p.grounded && t.y>p.y+25 && dx<55
   if (m.id==='reflect') return t.shot
   if (m.id==='heal') return dx>370 && p.health<p.maxHealth-5
-  if (m.id==='summon') return !p.summoned && dx>175
+  if (m.id==='summon') return !p.soloBoss && !p.summoned && dx>175
   if (m.type==='Self') return dx>235 && !p.status[m.id]
   if (m.type==='Counter') return dx<85 && t.threat && !t.shot
   if (m.type==='High' && t.duck && !t.guard) return false

@@ -96,6 +96,12 @@ test('friends, private matches, public teams and simultaneous accepts', {timeout
   await replay
   // Reuse authenticated clients to exercise team membership and input routing.
   const setup={color:'red',partner:'blue',stage:'sky',difficulty:'hard',first:'orange',second:'white'}
+  // The server must check submitted picks independently of the menu.
+  for(const invalid of [{color:'pink'},{partner:'brown'},{partner:'pink',cpu:true},{partner:'rainbow'}]) {
+    const denied=once(left,'match:error')
+    left.emit('team:join',{...setup,...invalid})
+    assert.match((await denied)[0].error,/unlocked/)
+  }
   async function accepted(sender,receiver,target,inviteType) {
     const {inviteId}=await api(sender,'/invite',{friendId:target,inviteType})
     assert.ok((await api(receiver,'/summary')).invites)
@@ -115,6 +121,17 @@ test('friends, private matches, public teams and simultaneous accepts', {timeout
   }
   for(const format of ['private2v2','versus2v2','ladder2v2']) {
     const id=await accepted(a,b,friendId,format)
+    const invalid={
+      private2v2:[{first:'pink'},{second:'brown'},{second:'monochrome'}],
+      versus2v2:[{partner:'brown'},{partner:'pink',cpu:true}],
+      ladder2v2:[{color:'transparent'},{color:'pink'}]
+    }
+    for(const pick of invalid[format]) {
+      const denied=once(left,'match:error')
+      left.emit('private:join',{inviteId:id,team:{...setup,...pick}})
+      assert.match((await denied)[0].error,/unlocked/)
+    }
+    // The same invitation must still work after fixing the pick.
     const starts=[left,right].map(s=>once(s,'match:start'))
     await pair(left,right,id)
     const [[one],[two]]=await Promise.all(starts)

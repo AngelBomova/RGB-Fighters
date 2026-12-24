@@ -11,6 +11,8 @@ export const allRegularColors = username => unrestricted.has(username)
 export const hardClearCount = keys => roster.filter(color=>keys.includes('ladder:'+color+':hard')).length
 
 export function fighterUnlocked(username,color,keys,wins) {
+  if (isBoss(color)) return forcedColor(username) === color
+  if (!regular.includes(color)) return false
   if (allRegularColors(username)) return true
   if (color==='brown') return !!username && hardClearCount(keys)>=5
   if (color==='pink') return !!username && Number(wins)>=50

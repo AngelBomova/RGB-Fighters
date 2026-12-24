@@ -96,10 +96,13 @@ router.post('/ladder', verifyToken, async (req, res) => {
   }
 });
 
-export async function unlockedFighter(userId, username, color) {
-  if (!selectionColors(username).includes(color)) return false;
+export async function unlockedFighter(userId, username, color, ownSlot=true) {
+  if (!selectionColors(username,ownSlot).includes(color)) return false;
   if (allRegularColors(username) || (color !== 'brown' && color !== 'pink')) return true;
-  if (color === 'brown') return fighterUnlocked(username,color,await inventory(userId),0);
+  if (color === 'brown') {
+    const keys = [...defaultAchievementsForUsername(username), ...await inventory(userId)];
+    return fighterUnlocked(username,color,keys,0);
+  }
   const stats = await pool.query('SELECT wins FROM users WHERE id = $1', [userId]);
   return fighterUnlocked(username,color,[],stats.rows[0]?.wins);
 }

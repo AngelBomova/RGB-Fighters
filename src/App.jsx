@@ -1,6 +1,6 @@
 import { selectionColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
-import { createMatch } from '../server/combat/match.js';
+import { createMatch, teamLadderOpponents } from '../server/combat/match.js';
 import { drawChampion } from './render';
 import Customize from './Customize';
 import MoveList from './MoveList';
@@ -933,13 +933,12 @@ const toggleFullscreen = async () => {
     if (teamSetup && (mode==="teamsLocal" || mode==="ladder")) {
       const {color,partner,first,second,cpu,rivals}=teamSetup;
       const ladder=mode==="ladder";
-      const enemy=ladder ? (ladderIndex===9?"monochrome":ladderIndex===8?"transparent":ladderOppOrder[ladderIndex]) : first;
+      const enemies=ladder ? teamLadderOpponents(ladderIndex,ladderOppOrder) : [first,second];
       const ally={slot:rivals || cpu?"ally":"p2",team:1,color:partner};
-      const rival={slot:rivals?"p2":"ai1",team:2,color:enemy};
-      return {...base,ladder,stage,difficulty:ladder && ladderIndex===9?"hard":difficulty,
-        humans:[{slot:"p1",team:1,color},...(rivals?[rival]:cpu?[]:[ally])],
-        ai:[...(rivals || cpu?[ally]:[]),...(rivals?[]:[rival]),
-          {slot:"ai2",team:2,color:ladder?ladderOppOrder[(ladderIndex+4)%8]:second}]};
+      const opponents=enemies.map((color,i)=>({slot:rivals && i===0?"p2":"ai"+(i+1),team:2,color}));
+      return {...base,ladder,stage,difficulty:ladder && ladderIndex===LADDER_BOSS_INDEX?"hard":difficulty,
+        humans:[{slot:"p1",team:1,color},...(rivals?[opponents[0]]:cpu?[]:[ally])],
+        ai:[...(rivals || cpu?[ally]:[]),...opponents.slice(rivals?1:0)]};
     }
     if (mode === "online2v2") {
       const match = onlineMatchRef.current || {};
@@ -951,7 +950,7 @@ const toggleFullscreen = async () => {
         ],
         ai: [
           { slot: "ai1", team: 2, color: match.e1Char || opp1Color || "green", dummy: false, aiDifficulty: "medium", username: match.e1Username || "Bot E1" },
-          { slot: "ai2", team: 2, color: match.e2Char || opp2Color || "orange", dummy: false, aiDifficulty: "medium", username: match.e2Username || "Bot E2" },
+          ...(match.e2Char ? [{ slot: "ai2", team: 2, color: match.e2Char, dummy: false, aiDifficulty: "medium", username: match.e2Username || "Bot E2" }] : []),
         ],
         difficulty: "medium",
         stage: stage || "default",
@@ -2246,7 +2245,7 @@ const toggleFullscreen = async () => {
       setP1Color(d.p1Char || p1Color);
       setP2Color(d.p2Char || p2Color);
       if (d.e1Char) setOpp1Color(d.e1Char);
-      if (d.e2Char) setOpp2Color(d.e2Char);
+      setOpp2Color(d.e2Char || null);
       setStage(d.stage || "default");
       setCharSelect(null);
       setMode(d.mode === "online2v2" ? "online2v2" : "online");
@@ -2316,7 +2315,7 @@ const toggleFullscreen = async () => {
 
   if (mode==="teams") {
     const {initial,invite}=teamMenu;
-    return Layout({children:<Teams initial={initial} invite={invite} username={user?.username}
+    return Layout({children:<Teams key={user?.id} initial={initial} invite={invite} username={user?.username}
       canUse={canUseColor} stages={ONLINE_STAGE_CHOICES}
       onLogin={()=>startModeFlow("login")}
       onExit={invite ? ()=>startModeFlow("friends") : goHome}

@@ -4,13 +4,14 @@ import { queueInput } from './combat/input.js'
 export function onlineConfig(match) {
   const team=match.mode==='2v2'
   const humans=[], ai=[]
-  for (const slot of team?['p1','p2','e1','e2']:['p1','p2']) {
-    const player=match[slot] || match.players[slot==='e1'?2:3]
+  const players=team ? match.players : [match.p1,match.p2]
+  for (const [index,player] of players.entries()) {
+    const slot=player.slot || ['p1','p2','e1','e2'][index]
     const entry={slot,...match[slot+'Loadout'],username:player.username,color:match[slot+'Char'],
       team:team?player.team:slot==='p1'?1:2,aiDifficulty:match.botDifficulty || 'medium'}
     ;(player.bot?ai:humans).push(entry)
   }
-  return {humans,ai,stage:match.stage}
+  return {humans,ai,stage:match.stage,ladder:match.format==='ladder2v2'}
 }
 
 // No client clock, hit report, snapshot, score or slot is trusted.

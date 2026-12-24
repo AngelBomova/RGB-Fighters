@@ -112,6 +112,7 @@ try {
     await click('2v2 Team Battle')
     await click(mode)
     assert.equal(await run("document.querySelector('section select').value"),style)
+    assert.deepEqual(await run("Array.from(document.querySelectorAll('section select option')).map(o=>o.value).filter(c=>['pink','brown','rainbow','transparent','monochrome'].includes(c))"),[])
     await capture('team-'+style)
     await click('Start 2v2')
     await wait(450)
@@ -303,6 +304,8 @@ try {
     if (username==='Angel') {
       await click('2v2 Team Battle')
       await click('Ladder')
+      assert.equal(await run("document.querySelectorAll('section option[value=pink]').length"),2)
+      assert.equal(await run("document.querySelectorAll('section option[value=brown]').length"),2)
       await run("(()=>{const s=document.querySelector('section select');s.value='friend';s.dispatchEvent(new Event('change',{bubbles:true}))})()")
       await click('Choose friend')
       await click('Invite to 2v2')

@@ -46,9 +46,17 @@ export function newRound(g,practiceReset=false) {
     const x=entries.length===2?[170,720][i]:[140,240,670,780][i]
     const old=previous.find(f=>f.id===entry.slot)
     const p=spawn(g,entry,x,practiceReset?3:old?.breakers)
+    if (g.config.ladder && entries.length===3 && p.team===2 && p.color==='rainbow') p.soloBoss=true
     if (old) p.buffer.held=old.buffer.held
     p.usedChance=!practiceReset && !!old?.usedChance
   })
+}
+
+// Both offline and friend ladders use zero-based battle indices.
+export function teamLadderOpponents(index,order) {
+  if (index===8) return ['transparent','monochrome']
+  if (index===9) return ['rainbow']
+  return [order[index],order[(index+4)%order.length]]
 }
 
 export function createMatch(config,random=Math.random) {
