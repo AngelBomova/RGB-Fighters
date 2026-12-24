@@ -11,7 +11,7 @@ import pool, { initializeDatabase } from './db.js';
 import authRoutes from './routes/auth.js';
 import leaderboardRoutes from './routes/leaderboard.js';
 import achievementsRoutes, { unlockAchievement, unlockedFighter, equipped } from './routes/achievements.js';
-import friendsRoutes, { privateInvite, consumePrivate } from './routes/friends.js';
+import friendsRoutes, { INVITE_TYPES, privateInvite, consumePrivate } from './routes/friends.js';
 import { verifySocketToken } from './middleware/auth.js';
 
 const app = express();
@@ -38,7 +38,7 @@ app.use(cors());
 app.use(express.json());
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, version: SERVER_VERSION });
+  res.json({ ok: true, version: SERVER_VERSION, inviteTypes: [...INVITE_TYPES] });
 });
 
 app.use('/api/auth', authRoutes);

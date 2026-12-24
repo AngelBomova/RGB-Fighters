@@ -27,9 +27,18 @@ const server=createServer((req,res)=>{
         Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})
         if (localStorage.getItem('rgb_token')?.startsWith('fixture-')) {
           const originalFetch=window.fetch
+          let teamInvite
           window.fetch=(url,options)=>{
             const path=new URL(url,location.href).pathname
             if (!path.startsWith('/api/')) return originalFetch(url,options)
+            if (path==='/api/friends/invite') {
+              teamInvite={id:42,from_user_id:1,to_user_id:2,username:'Quartz',seconds_left:60,invite_type:JSON.parse(options.body).inviteType}
+              return Promise.resolve(Response.json({inviteId:42}))
+            }
+            if (path==='/api/friends') return Promise.resolve(Response.json({
+              friends:[{id:2,username:'Quartz',wins:0,losses:0}],limit:15,incoming:[],outgoing:[],
+              private1v1Requests:[],teamRequests:[],sentInvites:[],acceptedInvites:teamInvite?[teamInvite]:[]
+            }))
             const username=localStorage.getItem('rgb_token').slice(8)
             return Promise.resolve(Response.json(path==='/api/auth/me'?{id:1,username,wins:0,losses:0}:{}))
           }
@@ -98,6 +107,7 @@ try {
   await click('Default skin')
   await click('All fighters')
   await click('Return Home')
+  assert.ok(!await run("document.body.innerText.includes('Multi Player')"))
   for(const [mode,style] of [['Single Player','cpu'],['Offline','rival'],['Ladder','local']]) {
     await click('2v2 Team Battle')
     await click(mode)
@@ -242,7 +252,7 @@ try {
   for (const route of [
     ['Single Player','Red','Green','Easy','Recursion'],
     ['1v1 Offline','White','Yellow','Fly High City'],
-    ['Multi Player','Orange','Black','Blue','Red','Medium','Hourglass'],
+    ['2v2 Team Battle','Offline','Start 2v2'],
     ['Ladder','Yellow','Hard'],
   ]) {
     for (const name of route) await click(name)
@@ -291,6 +301,16 @@ try {
       continue
     }
     if (username==='Angel') {
+      await click('2v2 Team Battle')
+      await click('Ladder')
+      await run("(()=>{const s=document.querySelector('section select');s.value='friend';s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+      await click('Choose friend')
+      await click('Invite to 2v2')
+      for(let i=0;i<30 && !await run("document.body.innerText.includes('Ready up')");i++) await wait(100)
+      assert.equal(await run("document.querySelector('h1').textContent"),'2v2 Team Ladder')
+      assert.ok(await run("document.body.innerText.includes('Teaming up with Quartz')"))
+      await click('Friends List')
+      await click('Return Home')
       await click('Customize')
       await click('Pink')
       await click('Rainbow Crown')

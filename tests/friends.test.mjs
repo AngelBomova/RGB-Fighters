@@ -35,6 +35,8 @@ test('friends, private matches, public teams and simultaneous accepts', {timeout
     await once(s,'connect')
     return s
   }
+  const health=await api(null,'health')
+  assert.deepEqual(health.inviteTypes.sort(),['ladder2v2','online2v2','private1v1','private2v2','versus2v2'])
   const register = username => api(null,'auth/register',{username,password:randomUUID()})
   const [a,b,c] = await Promise.all(['Quartz','Cobalt','Silver'].map(register))
   const inbox = await connect(b,'/friends')
@@ -96,8 +98,13 @@ test('friends, private matches, public teams and simultaneous accepts', {timeout
   const setup={color:'red',partner:'blue',stage:'sky',difficulty:'hard',first:'orange',second:'white'}
   async function accepted(sender,receiver,target,inviteType) {
     const {inviteId}=await api(sender,'/invite',{friendId:target,inviteType})
+    assert.ok((await api(receiver,'/summary')).invites)
     assert.equal((await api(receiver)).teamRequests[0].invite_type,inviteType)
     await api(receiver,'/invite/respond',{inviteId,action:'accept'})
+    const accepted=(await api(sender)).acceptedInvites[0]
+    assert.equal(accepted.id,inviteId)
+    assert.equal(accepted.invite_type,inviteType)
+    assert.equal(accepted.from_user_id,sender.user.id)
     return inviteId
   }
   async function pair(s1,s2,id) {

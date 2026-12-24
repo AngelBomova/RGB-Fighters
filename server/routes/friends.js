@@ -5,7 +5,7 @@ import { normalizeUsername, isAllowedUsername } from '../usernameRules.js';
 
 const router = express.Router();
 const MAX_FRIENDS = 15;
-const INVITE_TYPES = new Set(['private1v1', 'private2v2', 'online2v2', 'ladder2v2', 'versus2v2']);
+export const INVITE_TYPES = new Set(['private1v1', 'private2v2', 'online2v2', 'ladder2v2', 'versus2v2']);
 const cutoff = USE_SQLITE ? "datetime('now','-60 seconds')" : "CURRENT_TIMESTAMP - INTERVAL '60 seconds'";
 const timeLeft = USE_SQLITE
   ? "60 + strftime('%s',gi.created_at) - strftime('%s','now')"

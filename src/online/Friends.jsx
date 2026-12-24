@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { invitations } from './teamModes'
 import api, { friendsSummary } from '../api';
 import { createFriendsSocket } from '../socket';
@@ -26,9 +26,13 @@ function useFriends(token, load) {
       if (timer) return;
       timer = setTimeout(connected, 150);
     };
+    // Keep invitations discoverable if the live connection drops.
+    const fallback = setInterval(() => {
+      if (!socket.connected && !document.hidden) refresh();
+    }, 5000);
     socket.on('connect', connected);
     socket.on('friends:changed', changed);
-    return () => { clearTimeout(timer); socket.disconnect(); };
+    return () => { clearInterval(fallback); clearTimeout(timer); socket.disconnect(); };
   }, [token,refresh]);
 
   useEffect(() => {
@@ -66,6 +70,17 @@ export default function Friends({token,username,onJoin,onExit,inviteType='privat
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [removing,setRemoving] = useState(null);
+  // Only follow the invitation just sent from this screen. Older accepted
+  // invitations stay available via Join when returning to the friends list.
+  const sentId = useRef(null);
+  useEffect(() => {
+    if (busy || !sentId.current) return;
+    const accepted = data?.acceptedInvites.find(i => i.id === sentId.current);
+    if (!accepted) return;
+    sentId.current = null;
+    onJoin(accepted);
+  }, [busy,data,onJoin]);
+
   const full = data && data.friends.length >= data.limit;
   const openSlots = data
     ? Math.max(0, data.limit - data.friends.length - data.incoming.length - data.outgoing.length)
@@ -132,6 +147,7 @@ export default function Friends({token,username,onJoin,onExit,inviteType='privat
       <div>
         <div className="font-medium">{friend.username}</div>
         <div className="text-sm text-gray-500">{friend.wins}W - {friend.losses}L</div>
+        {sent && <div role="status" className="text-sm text-blue-700">Waiting for {friend.username} to accept {invitations[sent.invite_type]}...</div>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {removing === friend.id ? <>
@@ -142,7 +158,8 @@ export default function Friends({token,username,onJoin,onExit,inviteType='privat
           {ready ? <button className={accept} onClick={() => onJoin(ready)}>{ready.invite_type==='private1v1'?'Join 1v1':'Join '+invitations[ready.invite_type]}</button>
             : sent ? <button className={secondary} onClick={() => update(() => api.respondGameInvite(token,sent.id,'cancel'))}>Cancel invite</button>
             : received ? <span className="text-sm text-blue-700">Invited you</span>
-            : <button className={primary} onClick={() => update(() => api.sendGameInvite(token,friend.id,type))}>Invite to {type==='private1v1'?'1v1':'2v2'}</button>}
+            : <button className={primary} onClick={() => update(() => api.sendGameInvite(token,friend.id,type),
+                result => { sentId.current = result.inviteId; })}>Invite to {type==='private1v1'?'1v1':'2v2'}</button>}
           <button className={secondary} onClick={() => setRemoving(friend.id)}>Remove</button>
         </>}
       </div>
