@@ -419,6 +419,13 @@ export async function initializeDatabase() {
       await ensureSpecialWins(pool);
       console.log('✓ Postgres database initialized');
     }
+    // Existing totals predate separate team records. Start both streaks and team totals at zero.
+    const existing = USE_SQLITE ? (await pool.query("SELECT name FROM pragma_table_info('users')")).rows : [];
+    const columns=['current_streak','highest_streak','team_wins','team_losses','team_current_streak','team_highest_streak'];
+    for (const column of columns) {
+      if (!existing.some(row=>row.name===column))
+        await pool.query(`ALTER TABLE users ADD COLUMN ${USE_SQLITE?'':'IF NOT EXISTS '}${column} INTEGER NOT NULL DEFAULT 0`);
+    }
     // Apply once for the existing account, preserving losses earned after deployment.
     const reset = ['Austin7', 'reset-austin7-losses-20261218'];
     await exported.batch([

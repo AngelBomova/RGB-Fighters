@@ -25,6 +25,9 @@ const server=createServer((req,res)=>{
       const profile=`<script>
         // Ignore physical pads until the controller test installs its own.
         Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})
+        const original=window.fetch
+        window.fetch=(url,options)=>new URL(url,location.href).pathname==='/api/leaderboard'
+          ?Promise.resolve(Response.json({wins:[],wlr:[],current:[],highest:[]})):original(url,options)
         if (localStorage.getItem('rgb_token')?.startsWith('fixture-')) {
           const originalFetch=window.fetch
           let teamInvite
@@ -90,6 +93,8 @@ try {
     await run('document.getElementById("tailwind-script")?.onload?.()')
   }
   await click('Leaderboard')
+  await click('2v2 Online')
+  assert.ok(await run("document.body.innerText.includes('Highest Winstreak') && document.body.innerText.includes('Current Winstreak')"))
   assert.ok(await run("document.body.innerText.includes('Top by Wins') && document.body.innerText.includes('Top by WLR')"))
   await click('Return Home')
   await click('Customize')
@@ -306,9 +311,12 @@ try {
     }
     if (username==='Angel') {
       await click('Achievements')
+      assert.ok(await run("['Five in a Row','Team Victory','2v2 Online','Highest Winstreak'].every(s=>document.body.innerText.includes(s))"))
       assert.ok(await run("document.body.innerText.includes('Team Ladder')"))
       await click('Return Home')
       await click('2v2 Team Battle')
+      await click('Online')
+      assert.ok(await run("document.body.innerText.includes('Choose friend') && !document.querySelector('section select')"))
       await click('Ladder')
       assert.equal(await run("document.querySelectorAll('section option[value=pink]').length"),2)
       assert.equal(await run("document.querySelectorAll('section option[value=brown]').length"),2)

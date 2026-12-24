@@ -1,4 +1,5 @@
 import { forcedColor } from './combat/access.js';
+import { resultStatements } from './records.js';
 import { randomUUID } from 'node:crypto';
 import { initializeTruth, findTruth, releaseTruth, startTruth, learnTruth } from './truth.js';
 import { teamLadderOpponents } from './combat/match.js';
@@ -121,6 +122,8 @@ function clearPrivate(session, error) {
   }
 }
 app.locals.cancelPrivate = (a,b) => {
+  const entry=queuedTeams.get(a);
+  if (entry && entry===queuedTeams.get(b)) dropTeam(entry,true);
   for (const user of [a,b]) {
     const session = privateByUser.get(user);
     if (session && [a,b].includes(session.from_user_id) && [a,b].includes(session.to_user_id)) {
@@ -237,7 +240,12 @@ function queueTeam(players) {
   }
   entry.botTimer=setTimeout(()=>{
     dropTeam(entry);
-    launchTeams(players,null,'online2v2');
+    const names=BOT_NAMES.filter(name=>!players.some(p=>p.username===name));
+    const opponents=players.map(()=>({
+      bot:true,character:randomChoice(BOT_CHARACTERS),
+      username:names.splice(Math.floor(Math.random()*names.length),1)[0]
+    }));
+    launchTeams(players,opponents,'online2v2');
   },15000);
 }
 
@@ -342,29 +350,14 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
     if (match.mode === '2v2') {
       const team1Won = winnerTeamText === 'Team 1' || p1Rounds > p2Rounds;
       const humans = (match.players || []).filter((player) => player.userId && !player.bot);
+      const winner=team1Won?1:2;
+      await pool.batch([
+        ...humans.flatMap(p=>resultStatements(p.userId,p.team===winner,true)),
+        ['INSERT INTO team_matches (p1,p2,e1,e2,winning_team,p1_rounds,p2_rounds) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+          [match.p1.userId,match.p2.userId,match.e1.userId ?? null,match.e2.userId ?? null,winner,p1Rounds,p2Rounds]]
+      ]);
       for (const player of humans) {
-        const won = player.team === 1 ? team1Won : !team1Won;
-        await pool.query(
-          `UPDATE users SET ${won ? 'wins' : 'losses'} = ${won ? 'wins' : 'losses'} + 1 WHERE id = $1`,
-          [player.userId]
-        );
-      }
-      await pool.query(
-        'INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
-        [match.p1?.userId || null, match.e1?.userId || null, (team1Won ? match.p1 : match.e1)?.userId || null, p1Rounds, p2Rounds, 0]
-      );
-      for (const player of humans) {
-        const recordResult = await pool.query('SELECT elo, wins, losses FROM users WHERE id = $1', [player.userId]);
-        const record = recordResult.rows?.[0] || { elo: 0, wins: 0, losses: 0 };
-        if (player.socketId) {
-          io.to(player.socketId).emit('match:result', {
-            winner: player.team === 1 ? team1Won : !team1Won,
-            newElo: record.elo,
-            wins: record.wins,
-            losses: record.losses,
-            eloChange: 0,
-          });
-        }
+        io.to(player.socketId).emit('match:result', {winner:player.team===winner,mode:'2v2',eloChange:0});
       }
       removeMatch(matchId);
       return true;
@@ -382,41 +375,25 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
 
       if (bot.truth) {
         await learnTruth(human.userId,bot.observed).catch(err => console.error('AI learning failed',err));
-        await pool.query(`UPDATE users SET ${humanWon ? 'losses = losses' : 'wins = wins'} + 1 WHERE id=$1`,[bot.userId]);
       }
       if (human?.userId) {
-        await pool.query(
-          `UPDATE users SET ${humanWon ? 'wins' : 'losses'} = ${humanWon ? 'wins' : 'losses'} + 1 WHERE id = $1`,
-          [human.userId]
-        );
-        await pool.query(
-          'INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
-          [
-            p1IsBot ? null : match.p1.userId,
-            match.p2.userId,
-            humanWon ? human.userId : bot.userId,
-            p1Rounds,
-            p2Rounds,
-            0,
-          ]
-        );
+        await pool.batch([
+          ...(bot.truth ? resultStatements(bot.userId,!humanWon) : []),
+          ...resultStatements(human.userId,humanWon),
+          ['INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
+            [match.p1.userId ?? null,match.p2.userId ?? null,(humanWon ? human.userId : bot.userId) ?? null,p1Rounds,p2Rounds,0]]
+        ]);
         if (humanWon && String(bot?.character || '').toLowerCase() === 'rainbow') {
           await unlockAchievement(human.userId, 'online:rainbow');
         }
       }
     } else if (!winnerId) {
-      await pool.query(
-        'UPDATE users SET losses = losses + 1 WHERE id = $1',
-        [match.p1.userId]
-      );
-      await pool.query(
-        'UPDATE users SET losses = losses + 1 WHERE id = $1',
-        [match.p2.userId]
-      );
-      await pool.query(
-        'INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
-        [match.p1.userId, match.p2.userId, null, p1Rounds, p2Rounds, 0]
-      );
+      await pool.batch([
+        ...resultStatements(match.p1.userId,false),
+        ...resultStatements(match.p2.userId,false),
+        ['INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
+          [match.p1.userId,match.p2.userId,null,p1Rounds,p2Rounds,0]]
+      ]);
     } else {
       isP1Winner = String(winnerId) === String(match.p1.userId);
       const winnerRounds = isP1Winner ? p1Rounds : p2Rounds;
@@ -424,10 +401,8 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       eloChange = winnerRounds === 2 && loserRounds === 0 ? 20 : winnerRounds === 2 && loserRounds === 1 ? 10 : 0;
 
       await pool.batch([
-        ['UPDATE users SET wins = wins + 1, elo = elo + $1 WHERE id = $2',
-          [eloChange, winnerId]],
-        ['UPDATE users SET losses = losses + 1, elo = GREATEST(0, elo + $1) WHERE id = $2',
-          [-eloChange, isP1Winner ? match.p2.userId : match.p1.userId]],
+        ...resultStatements(winnerId,true,false,eloChange),
+        ...resultStatements(isP1Winner ? match.p2.userId : match.p1.userId,false,false,-eloChange),
         ['INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
           [match.p1.userId, match.p2.userId, winnerId, p1Rounds, p2Rounds, eloChange]],
       ]);
@@ -795,18 +770,9 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('team:join', async options => {
-    const revision=++joinRevision;
-    try {
-      const players=await Promise.all([teamMember(socket,options),partner(socket,options)]);
-      if(!socket.connected || revision!==joinRevision) return;
-      if(privateByUser.has(socket.userId) || queuedTeams.has(socket.userId) ||
-          matchForUser.has(socket.userId) || matchmakingQueue.some(p=>p.userId===socket.userId))
-        return socket.emit('match:error',{error:'You are already playing.'});
-      queueTeam(players);
-    } catch (err) {
-      socket.emit('match:error',{error:err instanceof LockedTeamFighter ? err.message : 'Could not join the team queue.'});
-    }
+  // Only an accepted online2v2 invitation can queue a pair.
+  socket.on('team:join', () => {
+    socket.emit('match:error',{error:'Invite a friend to play 2v2 Online.'});
   });
 
   socket.on('char:selected', async (data) => {

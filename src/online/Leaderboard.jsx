@@ -1,48 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api';
 
-export default function Leaderboard() {
-  const [data, setData] = useState({ wins: [], wlr: [] });
+const boards=[
+  ['wins','Top by Wins','Wins',user=>user.wins],
+  ['wlr','Top by WLR','WLR',user=>Number(user.wlr).toFixed(2)],
+  ['current','Current Winstreak','Streak',user=>user.current_streak],
+  ['highest','Highest Winstreak','Best',user=>user.highest_streak],
+]
 
-  const formatWlr = (user) => {
-    const wins = Number(user.wins) || 0;
-    const losses = Number(user.losses) || 0;
-    const ratio = typeof user.wlr !== 'undefined' ? Number(user.wlr) : wins / Math.max(1, losses);
-    return Number.isFinite(ratio) ? ratio.toFixed(2) : '0.00';
-  };
-
-  useEffect(() => {
-    let mounted = true;
-    api.getLeaderboard().then((res) => {
-      if (!mounted) return;
-      setData(res);
-    }).catch(() => {});
-    return () => (mounted = false);
-  }, []);
-
+export default function Leaderboard({initial='1v1'}) {
+  const [mode,setMode]=useState(initial)
+  const [result,setResult]=useState(null)
+  useEffect(()=>{
+    let mounted=true
+    api.getLeaderboard(mode).then(data=>{
+      if(mounted) setResult({mode,data})
+    }).catch(()=>{if(mounted) setResult({mode,error:true})})
+    return ()=>{mounted=false}
+  },[mode])
   return (
-    <div className="p-6 bg-white rounded-2xl border max-w-5xl mx-auto">
-      <h3 className="text-2xl mb-5 text-center">Leaderboards</h3>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-0">
-        <div className="md:pr-6">
-          <LeaderboardTable
-            title="Top by Wins"
-            rows={data.wins}
-            valueHeader="Wins"
-            valueFor={(user) => Number(user.wins) || 0}
-          />
-        </div>
-        <div className="md:pl-6 md:border-l md:border-gray-200">
-          <LeaderboardTable
-            title="Top by WLR"
-            rows={data.wlr}
-            valueHeader="WLR"
-            valueFor={formatWlr}
-          />
-        </div>
+    <div className="p-6 bg-white text-gray-900 rounded-2xl border max-w-5xl mx-auto">
+      <h3 className="text-2xl mb-4 text-center">Leaderboards</h3>
+      <div className="flex justify-center gap-2 mb-5">
+        {['1v1','2v2'].map(key=><button key={key} aria-pressed={mode===key} onClick={()=>setMode(key)}
+          className={'rounded-xl px-5 py-2 '+(mode===key?'bg-gray-900 text-white':'bg-gray-100')}>{key} Online</button>)}
       </div>
+      {result?.mode!==mode ? <p role="status">Loading standings...</p> :
+        result.error ? <p role="alert">Could not load standings.</p> :
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {boards.map(([key,title,valueHeader,valueFor])=><LeaderboardTable key={key}
+            title={title} rows={result.data[key]} valueHeader={valueHeader} valueFor={valueFor}/>)}
+        </div>}
     </div>
-  );
+  )
 }
 
 function LeaderboardTable({ title, rows, valueHeader, valueFor }) {
@@ -66,6 +56,7 @@ function LeaderboardTable({ title, rows, valueHeader, valueFor }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200">
+          {!rows.length && <tr><td colSpan={4} className="p-4 text-gray-500">No matches yet</td></tr>}
           {rows.map((user, index) => (
             <tr key={user.id || user.username}>
               <td className="py-2 px-2 border-r border-gray-100 text-gray-600">{index + 1}</td>

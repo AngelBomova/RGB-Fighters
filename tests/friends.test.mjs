@@ -102,11 +102,11 @@ test('friends, private matches, public teams and simultaneous accepts', {timeout
   await replay
   // Reuse authenticated clients to exercise team membership and input routing.
   const setup={color:'red',partner:'blue',stage:'sky',difficulty:'hard',first:'orange',second:'white'}
-  // The server must check submitted picks independently of the menu.
-  for(const invalid of [{color:'pink'},{partner:'brown'},{partner:'pink',cpu:true},{partner:'rainbow'}]) {
+  // No solo, guest or AI teammate may enter the public queue.
+  for(const options of [setup,{...setup,cpu:true}]) {
     const denied=once(left,'match:error')
-    left.emit('team:join',{...setup,...invalid})
-    assert.match((await denied)[0].error,/unlocked/)
+    left.emit('team:join',options)
+    assert.match((await denied)[0].error,/friend/)
   }
   async function accepted(sender,receiver,target,inviteType) {
     const {inviteId}=await api(sender,'/invite',{friendId:target,inviteType})
@@ -169,45 +169,59 @@ test('friends, private matches, public teams and simultaneous accepts', {timeout
   await api(d,'/respond',{requestId:(await api(d)).incoming[0].id,action:'accept'})
   const fourth=await connect(d)
   const clients=[left,right,stranger,fourth]
-  const queued=once(left,'team:queued')
-  const online=clients.map(s=>once(s,'match:start'))
-  await pair(left,right,await accepted(a,b,friendId,'online2v2'))
-  await queued
-  await pair(stranger,fourth,await accepted(c,d,d.user.id,'online2v2'))
-  const players=(await Promise.all(online)).map(([p])=>p)
-  assert.deepEqual(players.map(p=>p.slot),['p1','p2','e1','e2'])
-  assert.equal(new Set(players.map(p=>p.matchId)).size,1)
-  const results2=clients.map(s=>once(s,'match:result'))
-  fourth.emit('match:leave')
-  assert.deepEqual((await Promise.all(results2)).map(([r])=>r.winner),[true,true,false,false])
+  const rank=name=>api(null,'leaderboard/rank/'+name)
+  const awards=async user=>(await (await fetch(base+'/api/achievements',{
+    headers:{Authorization:'Bearer '+user.token}})).json()).achievements
+  for(let n=1;n<=5;n++){
+    const queued=once(left,'team:queued')
+    const online=clients.map(s=>once(s,'match:start'))
+    await pair(left,right,await accepted(a,b,friendId,'online2v2'))
+    await queued
+    await pair(stranger,fourth,await accepted(c,d,d.user.id,'online2v2'))
+    const players=(await Promise.all(online)).map(([p])=>p)
+    assert.deepEqual(players.map(p=>p.slot),['p1','p2','e1','e2'])
+    assert.equal(new Set(players.map(p=>p.matchId)).size,1)
+    const results2=clients.map(s=>once(s,'match:result'))
+    fourth.emit('match:leave')
+    assert.deepEqual((await Promise.all(results2)).map(([r])=>r.winner),[true,true,false,false])
+    const record=await rank('Quartz')
+    assert.equal(record.wins,0)
+    assert.equal(record.team.wins,n)
+    assert.equal(record.team.current_streak,n)
+    assert.equal(record.team.highest_streak,n)
+    assert.equal((await awards(a)).includes('online:streak5'),n===5)
+  }
+  assert.ok((await awards(b)).includes('online:team-win'))
+  assert.ok((await awards(b)).includes('online:streak5'))
+  assert.ok(!(await awards(c)).includes('online:team-win'))
+  assert.equal((await rank('Titan')).team.losses,5)
+  assert.equal((await rank('Titan')).losses,0)
+  const board=await api(null,'leaderboard?mode=2v2')
+  for(const metric of ['wins','wlr','current','highest']) {
+    assert.equal(board[metric][0].username,'Cobalt')
+    assert.equal(board[metric][0].wins,5)
+  }
   const cancel=once(left,'queue:cancelled')
-  left.emit('team:join',setup)
+  await pair(left,right,await accepted(a,b,friendId,'online2v2'))
   await once(left,'team:queued')
   left.emit('queue:cancel')
   await cancel
   await api(c,'/unfriend',{friendId:d.user.id})
-  const localStarts=[left,stranger].map(s=>once(s,'match:start'))
-  left.emit('team:join',setup)
-  await once(left,'team:queued')
-  stranger.emit('team:join',{...setup,cpu:true})
-  const [[local],[solo]]=await Promise.all(localStarts)
-  assert.equal(local.guestSlot,'p2')
-  assert.equal(solo.slot,'e1')
-  assert.equal(solo.guestSlot,undefined)
-  const [{state:teams}]=await once(stranger,'state:sync')
-  assert.deepEqual(teams.fighters.map(f=>f.human),[true,true,true,false])
-  const completed=once(left,'match:result')
-  stranger.emit('match:leave')
-  await completed
   const fallback=once(left,'match:start')
-  left.emit('team:join',setup)
-  await once(left,'team:queued')
+  await pair(left,right,await accepted(a,b,friendId,'online2v2'))
   const [fallbackMatch]=await fallback
-  assert.equal(fallbackMatch.e1Username,'CPU 1')
-  assert.equal(fallbackMatch.e2Username,'CPU 2')
+  assert.notEqual(fallbackMatch.e1Username,fallbackMatch.e2Username)
+  assert.ok(!/CPU/.test(fallbackMatch.e1Username+fallbackMatch.e2Username))
   const fallbackEnd=once(left,'match:result')
   left.emit('match:leave')
   await fallbackEnd
+  const final=await rank('Quartz')
+  assert.equal(final.team.current_streak,0)
+  assert.equal(final.team.highest_streak,5)
+  assert.equal(final.team.losses,1)
+  assert.equal(final.losses,0)
+  assert.equal(final.highest_streak,0)
+  assert.ok((await awards(a)).includes('online:streak5'))
   const next = await api(a,'/invite',{friendId})
   assert.notEqual(next.inviteId,inviteId)
   await api(b,'/invite/respond',{inviteId:next.inviteId,action:'accept'})

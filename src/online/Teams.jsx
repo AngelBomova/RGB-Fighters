@@ -17,7 +17,7 @@ function Pick({title,value,onChange,options}) {
   </label>
 }
 const list=names=>Object.fromEntries(names.map(c=>[c,c[0].toUpperCase()+c.slice(1)]))
-export default function Teams({initial,invite,username,canUse,stages,onInvite,onPlay,onExit,onLogin}) {
+export default function Teams({initial,invite,username,teamRecord,canUse,stages,onInvite,onPlay,onExit,onLogin}) {
   const [format,setFormat]=useState(initial)
   const [kind,setKind]=useState(initial==='single'?'cpu':initial==='offline'?'rival':'local')
   const ownChoices=selectionColors(username).filter(canUse)
@@ -35,7 +35,7 @@ export default function Teams({initial,invite,username,canUse,stages,onInvite,on
   const ladder=format==='ladder'
   const remote=!!invite || format==='online' || privateRival
   const host=!invite || invite.host
-  const needInvite=!invite && (kind==='friend' || privateRival)
+  const needInvite=!invite && (format==='online' || kind==='friend' || privateRival)
   const field=(name,title,options=list(choices))=><Pick title={title} options={options} value={setup[name]}
     onChange={value=>setSetup({...setup,[name]:value})}/>
   const rivals=format==='offline' && kind==='rival'
@@ -49,7 +49,10 @@ export default function Teams({initial,invite,username,canUse,stages,onInvite,on
       <button key={key} aria-pressed={format===key} className={'rounded-xl px-4 py-2 text-sm '+(format===key?'bg-gray-900 text-white':'bg-gray-100')}
         onClick={()=>{setFormat(key);setKind(key==='single'?'cpu':key==='offline'?'rival':'local')}}>{name}</button>)}</div>}
     {invite && <p className="mb-4 text-blue-800">{privateRival?'Against':'Teaming up with'} <strong>{invite.username}</strong>. Both players must ready up before the invitation expires.</p>}
-    {!shared && <Pick title={rivals?'Play style':'Player 2'} value={kind} onChange={setKind} options={{
+    {format==='online' && username && <p className="mb-4 text-slate-700">
+      Your 2v2 record <strong>{teamRecord?.wins || 0}W - {teamRecord?.losses || 0}L</strong>
+    </p>}
+    {!shared && format!=='online' && <Pick title={rivals?'Play style':'Player 2'} value={kind} onChange={setKind} options={{
       ...(format==='offline'?{rival:'Local rivals with AI partners'}:{}),
       local:'Local teammate on P2 keyboard',cpu:'Pick an AI teammate',...(!privateRival?{friend:'Invite a friend'}:{})
     }}/>}
@@ -63,12 +66,12 @@ export default function Teams({initial,invite,username,canUse,stages,onInvite,on
       {!ladder && (host || format==='online' || privateRival) && field('stage',remote?'Stage vote':'Stage',Object.fromEntries(stages.map(s=>[s.key,s.name])))}
     </div>}
     <div className="mt-5 flex flex-wrap items-center gap-4 justify-between">
-      <p className="text-sm text-slate-600 max-w-sm">{ladder?'Complete all 10 battles together to earn the Team Ladder achievement.':format==='online'?'Public wins and losses count. A CPU team steps in after 15 seconds.':privateRival || shared?'Private matches leave your online record unchanged.':rivals?'P1 and P2 lead opposing teams.':'Fight together against two CPU opponents.'}</p>
+      <p className="text-sm text-slate-600 max-w-sm">{ladder?'Complete all 10 battles together to earn the Team Ladder achievement.':format==='online'?'Public matches count toward your 2v2 record.':privateRival || shared?'Private matches leave your online record unchanged.':rivals?'P1 and P2 lead opposing teams.':'Fight together against two CPU opponents.'}</p>
       <button className="rounded-xl bg-blue-700 text-white font-semibold px-6 py-3" onClick={()=>{
         if(needsLogin) return onLogin()
         if(needInvite) return onInvite(inviteType[format])
         onPlay({...setup,format,cpu:kind==='cpu',rivals,remote})
-      }}>{needsLogin?'Sign in':needInvite?'Choose friend':invite?'Ready up':format==='online'?'Find team':'Start 2v2'}</button>
+      }}>{needsLogin?'Sign in':needInvite?'Choose friend':invite?'Ready up':'Start 2v2'}</button>
     </div>
   </section>
 }

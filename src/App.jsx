@@ -129,7 +129,7 @@ function FighterGame() {
       if (mounted) setUserRank(null);
     });
     return () => (mounted = false);
-  }, [user?.username, user?.wins, user?.losses]);
+  }, [user]);
 
   const socketRef = useRef(null);
   const [opponentDisconnected, setOpponentDisconnected] = useState(false);
@@ -895,8 +895,9 @@ const toggleFullscreen = async () => {
     const ratio = typeof fallback !== "undefined" ? Number(fallback) : (Number(wins) || 0) / Math.max(1, Number(losses) || 0);
     return Number.isFinite(ratio) ? ratio.toFixed(2) : "0.00";
   };
-  const currentRecord = `${Number(user?.wins) || 0}W - ${Number(user?.losses) || 0}L`;
-  const currentWlr = formatWlrValue(user?.wins, user?.losses, userRank?.wlr);
+  const lobbyRecord = mode==="online2v2" ? userRank?.team : user;
+  const currentRecord = `${Number(lobbyRecord?.wins) || 0}W - ${Number(lobbyRecord?.losses) || 0}L`;
+  const currentWlr = formatWlrValue(lobbyRecord?.wins, lobbyRecord?.losses);
 
   useEffect(() => {
     if (mode !== "ladder" || !gameOver || matchWinnerText !== "Team 1" || ladderIndex !== LADDER_BOSS_INDEX) return;
@@ -1997,21 +1998,34 @@ const toggleFullscreen = async () => {
           ) : (
             <>
               <p className="text-sm font-light text-gray-500 mb-4">Logged in as {user.username}</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8 text-sm">
-                <div className="rounded-2xl border border-gray-100 bg-gray-50 p-3">
-                  <div className="text-gray-500 font-light">Record</div>
-                  <div className="text-gray-900">{currentRecord}</div>
-                </div>
-                <div className="rounded-2xl border border-gray-100 bg-gray-50 p-3">
-                  <div className="text-gray-500 font-light">Wins Rank</div>
-                  <div className="text-gray-900">#{userRank?.winsRank || "?"} · {Number(user?.wins) || 0} wins</div>
-                </div>
-                <div className="rounded-2xl border border-gray-100 bg-gray-50 p-3">
-                  <div className="text-gray-500 font-light">WLR Rank</div>
-                  <div className="text-gray-900">#{userRank?.wlrRank || "?"} · {currentWlr} WLR</div>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-left">
+                {[["1v1",userRank || user],["2v2",userRank?.team]].map(([format,stats])=>(
+                  <section key={format} className="rounded-2xl bg-slate-900 p-5 text-white">
+                    <div className="flex justify-between items-center mb-3">
+                      <h2 className="font-semibold">{format} Online</h2>
+                      <strong>{stats?.wins || 0}W - {stats?.losses || 0}L</strong>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-3 text-sm">
+                      {[
+                        ["Wins Rank",stats?.winsRank ? '#'+stats.winsRank : 'Unranked'],
+                        ["WLR Rank",(stats?.wlrRank ? '#'+stats.wlrRank : 'Unranked')+' ('+formatWlrValue(stats?.wins,stats?.losses)+')'],
+                        ["Current Winstreak",stats?.current_streak || 0],
+                        ["Highest Winstreak",stats?.highest_streak || 0]
+                      ].map(([label,value])=><div key={label}><dt className="text-slate-300">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
+                    </dl>
+                  </section>
+                ))}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+                {[
+                  ["online:streak5","Five in a Row","Win 5 consecutive public matches in the same mode.","5"],
+                  ["online:team-win","Team Victory","Win a public 2v2 Online match with a friend.","2v2"]
+                ].map(([key,title,description,label])=>(
+                  <div key={key} className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
+                    <div><div className="text-lg">{title}</div><p className="text-sm text-gray-600">{description}</p></div>
+                    <Medal filled={hasAchievement(key)} color="#facc15" label={label}/>
+                  </div>
+                ))}
                 {["brown","pink"].map(color => (
                   <div key={color} className="rounded-3xl border border-gray-100 bg-gray-50 p-5">
                     <div className="text-lg capitalize">{color}</div>
@@ -2038,7 +2052,7 @@ const toggleFullscreen = async () => {
                 ))}
                 <div className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-lg text-gray-900 font-light">Online Wins</div>
+                    <div className="text-lg text-gray-900 font-light">1v1 Online Wins</div>
                     <div className="text-xs text-gray-500 font-light">{onlineWins} wins earned</div>
                   </div>
                   <div className="flex gap-3">
@@ -2102,8 +2116,7 @@ const toggleFullscreen = async () => {
       setOnlineError("");
       if (privateInvite?.id) {
         s.emit('private:join', { inviteId: privateInvite.id, team });
-      } else if(team) {
-        s.emit('team:join',team);
+
       } else {
         s.emit('queue:join', { side: 'left' });
       }
@@ -2342,7 +2355,7 @@ const toggleFullscreen = async () => {
   if (mode==="teams") {
     const {initial,invite}=teamMenu;
     return Layout({children:<Teams key={user?.id} initial={initial} invite={invite} username={user?.username}
-      canUse={canUseColor} stages={ONLINE_STAGE_CHOICES}
+      teamRecord={userRank?.team} canUse={canUseColor} stages={ONLINE_STAGE_CHOICES}
       onLogin={()=>startModeFlow("login")}
       onExit={invite ? ()=>startModeFlow("friends") : goHome}
       onInvite={type=>{startModeFlow("friends"); setInviteType(type);}}
@@ -2476,7 +2489,7 @@ const toggleFullscreen = async () => {
                 </table>
               </div>
               <div className="flex flex-col items-center gap-4">
-                {mode==="online2v2" && !privateOpponent && queueing && <p role="status">Searching for a team. CPU opponents join after 15 seconds.</p>}
+                {mode==="online2v2" && !privateOpponent && queueing && <p role="status">Searching for an opposing team...</p>}
                 {privateOpponent && queueing && <p role="status">Waiting for {privateOpponent} to join...</p>}
                 {matched && (
                   <div className="p-4 border rounded-md w-full max-w-md">
@@ -2524,7 +2537,7 @@ const toggleFullscreen = async () => {
                 <button onClick={goHome} className="bg-gray-200 text-gray-900 rounded-2xl px-6 py-3">Return Home</button>
               </div>
 
-              {menuStep === 'leaderboard' && <div className="mt-6"><Leaderboard /></div>}
+              {menuStep === 'leaderboard' && <div className="mt-6"><Leaderboard initial={mode==="online2v2"?"2v2":"1v1"} /></div>}
             </div>
           )}
 

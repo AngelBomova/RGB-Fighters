@@ -64,19 +64,8 @@ export async function resetPassword(token, currentPassword, newPassword) {
   }
 }
 
-export async function getLeaderboard() {
-  const [winsResult, wlrResult] = await Promise.allSettled([
-    request('/api/leaderboard/top-wins'),
-    request('/api/leaderboard/top-wlr'),
-  ]);
-  const wins = winsResult.status === 'fulfilled' ? winsResult.value : [];
-  const wlr = wlrResult.status === 'fulfilled'
-    ? wlrResult.value
-    : wins.map((user) => ({
-        ...user,
-        wlr: (Number(user.wins) || 0) / Math.max(1, Number(user.losses) || 0),
-      }));
-  return { wins, wlr };
+export function getLeaderboard(mode='1v1') {
+  return request('/api/leaderboard?mode='+encodeURIComponent(mode));
 }
 
 export async function getRank(username) {
