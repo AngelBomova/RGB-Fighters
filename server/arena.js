@@ -1,6 +1,14 @@
 import { createMatch, fixedClock, snapshot, step } from './combat/match.js'
 import { queueInput } from './combat/input.js'
 
+// The inviter is always p1, regardless of who readied up first.
+export function nextLadderLevel(match,socketId) {
+  if (match?.format!=='ladder2v2' || match.p1.socketId!==socketId ||
+      match.resultRecorded || match.arena?.game.phase!=='over') return null
+  if (match.arena.game.winner===2) return match.level
+  return match.arena.game.winner===1 && match.level<9 ? match.level+1 : null
+}
+
 export function onlineConfig(match) {
   const team=match.mode==='2v2'
   const humans=[], ai=[]

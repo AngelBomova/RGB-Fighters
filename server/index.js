@@ -2,7 +2,7 @@ import { forcedColor } from './combat/access.js';
 import { randomUUID } from 'node:crypto';
 import { initializeTruth, findTruth, releaseTruth, startTruth, learnTruth } from './truth.js';
 import { teamLadderOpponents } from './combat/match.js';
-import { startArena } from './arena.js';
+import { nextLadderLevel, startArena } from './arena.js';
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -209,15 +209,18 @@ function launchTeams(left,right,format,level=0) {
   match.arena=startArena(match,(state,reliable)=>{
     (reliable?room:room.volatile).emit('state:sync',{matchId,state});
   },()=>{
-    if(ladder && match.arena.game.winner===1 && level<9) {
-      setTimeout(()=>{
-        if(activeMatches.get(matchId)!==match || match.resultRecorded) return;
-        removeMatch(matchId);
-        if(left.every(p=>io.sockets.sockets.has(p.socketId))) launchTeams(left,null,format,level+1);
-        else emitToMatch(match,'match:ended',{reason:'Teammate left'});
-      },2000);
-    } else settleArena(match).catch(err=>console.error('Team result failed',err));
+    if (nextLadderLevel(match,host.socketId)!==null) {
+      // The arena clock has stopped. Keep both slots reserved until Continue or Exit.
+      if (!left.every(p=>io.sockets.sockets.has(p.socketId))) closeLadder(match);
+      return;
+    }
+    settleArena(match).catch(err=>console.error('Team result failed',err));
   });
+}
+
+function closeLadder(match) {
+  removeMatch(match.matchId);
+  emitToMatch(match,'match:ended',{reason:'Teammate left'});
 }
 
 function queueTeam(players) {
@@ -257,6 +260,10 @@ function emitToMatch(match, event, payloadFactory) {
 async function forfeitMatch(matchId, leavingSocketId) {
   const match = activeMatches.get(matchId);
   if (!match || match.resultRecorded) return false;
+  if (nextLadderLevel(match,match.p1.socketId)!==null) {
+    closeLadder(match);
+    return true;
+  }
   // A disconnect during the cinematic cannot reverse a clinched result.
   if (match.arena?.game.rounds.includes(2)) return true;
 
@@ -855,6 +862,17 @@ io.on('connection', (socket) => {
     }
 
     maybeStartMatch(matchId);
+  });
+
+  socket.on('ladder:continue', data => {
+    const match=activeMatches.get(data?.matchId);
+    const next=nextLadderLevel(match,socket.id);
+    if (next===null) return;
+    const party=[match.p1,match.p2];
+    if (!party.every(p=>io.sockets.sockets.has(p.socketId))) return closeLadder(match);
+    // Retire this ID before launching so repeated clicks cannot skip a battle.
+    removeMatch(match.matchId);
+    launchTeams(party,null,match.format,next);
   });
 
   socket.on('input:send', (data) => {

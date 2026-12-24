@@ -6,7 +6,7 @@ import { resolve } from '../server/combat/hits.js'
 import { queueInput, sample, nextAttack } from '../server/combat/input.js'
 import { stages } from '../server/combat/arena.js'
 import { fatalPlayback, gameDriver } from '../src/gameLogic.js'
-import { onlineConfig } from '../server/arena.js'
+import { nextLadderLevel, onlineConfig } from '../server/arena.js'
 import { readActions, DEFAULT_P1, DEFAULT_P2, upgradeKeyboard, DEFAULT_P1_CONTROLLER, commandText, migrate, upgradeController } from '../src/bindings.js'
 
 function setup(color='red',x=145) {
@@ -215,6 +215,24 @@ test('practice refresh, auto guard, timer win, simultaneous KO, online bot and t
     assert.equal(match.fighters.filter(f=>f.human).length,team?2:1)
     assert.equal(match.fighters.length,team?4:2)
     assert.ok(!JSON.stringify(snapshot(match)).includes('"buffer"'))
+  }
+})
+
+test('only the inviter can advance or retry a finished team ladder battle',()=>{
+  const game={phase:'fight',winner:1}
+  const match={format:'ladder2v2',level:0,p1:{socketId:'host'},p2:{socketId:'guest'},arena:{game}}
+  assert.equal(nextLadderLevel(match,'host'),null)
+  game.phase='over'
+  assert.equal(nextLadderLevel(match,'guest'),null)
+  assert.equal(nextLadderLevel(undefined,'host'),null)
+  assert.equal(nextLadderLevel({...match,format:'private2v2'},'host'),null)
+  assert.equal(nextLadderLevel({...match,resultRecorded:true},'host'),null)
+  for(let level=0;level<10;level++){
+    match.level=level
+    game.winner=2
+    assert.equal(nextLadderLevel(match,'host'),level)
+    game.winner=1
+    assert.equal(nextLadderLevel(match,'host'),level===9?null:level+1)
   }
 })
 

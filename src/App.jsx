@@ -2229,6 +2229,7 @@ const toggleFullscreen = async () => {
         p2Username: d.p2Username,
         mode: d.mode || (privateInvite ? "online" : mode),
         slot: d.slot,
+        level: d.level,
         guestSlot: d.guestSlot,
         p1Char: d.p1Char,
         p2Char: d.p2Char,
@@ -2267,6 +2268,10 @@ const toggleFullscreen = async () => {
     });
 
     s.on('match:result', (d) => {
+      if (onlineMatchRef.current?.level===10 && d?.winner) {
+        refreshAchievements();
+        return;
+      }
       setUser((prev) => prev && d ? {
         ...prev,
         elo: typeof d.newElo !== "undefined" ? d.newElo : prev.elo,
@@ -2856,9 +2861,11 @@ const toggleFullscreen = async () => {
       : matchWinnerText === "Team 2"
       ? mode === "online" ? onlinePlayerNames.p2 || "Player 2" : "Team 2"
       : "";
+    const teamResult = mode==="online2v2" && teamLevel && matchWinnerText;
+    const ladderComplete = teamLevel===10 && matchWinnerText==="Team 1";
     const showOverlay = gameOver;
-    const pinMatch=onlineMatchRef.current;
-    const hudPins=visiblePins(pins,pinMatch);
+    const liveMatch=onlineMatchRef.current;
+    const hudPins=visiblePins(pins,liveMatch);
 
     return (
       <div className="fixed inset-0 overflow-hidden" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif' }}>
@@ -2874,7 +2881,7 @@ const toggleFullscreen = async () => {
             fontSize:"clamp(10px, min(1.27vw, 2.29vh), 26px)",lineHeight:1.16
           }}>
           {hudPins.filter(pin=>pin.team===team).sort((a,b)=>a.slot.localeCompare(b.slot)).map(({id,slot,color,name,command})=>{
-            const index=(pinMatch ? slot===pinMatch.guestSlot : slot==="p2")?1:0;
+            const index=(liveMatch ? slot===liveMatch.guestSlot : slot==="p2")?1:0;
             const pad=index===0 && pinDevice!=="keyboard";
             const binds=index===1?p2Binds:pad?p1ControllerBinds:p1Binds;
             return <div key={id} style={{marginLeft:team===2?"auto":0, textAlign:team===2?"right":"left"}} className="bg-slate-950/90 rounded-md px-2 py-1 w-fit max-w-full">
@@ -2937,17 +2944,31 @@ const toggleFullscreen = async () => {
 
               </>}
               <div className="flex gap-3 justify-center flex-wrap">
-                {(mode === "online" || mode === "online2v2") && matchWinnerText ? (
-                  <div className="bg-gray-900 text-white rounded-2xl px-6 py-3">
-                    {teamLevel && teamLevel<10 && matchWinnerText==="Team 1" ? "Next team loading..." : "Returning to lobby..."}
-                  </div>
+                {teamResult ? (
+                  <>
+                    {ladderComplete ? (
+                      <strong className="self-center text-green-800">Team Ladder complete!</strong>
+                    ) : liveMatch?.slot==="p1" ? (
+                      <button className="bg-blue-700 text-white rounded-2xl px-6 py-3 hover:bg-blue-800"
+                        onClick={()=>socketRef.current?.emit('ladder:continue',{matchId:liveMatch.matchId})}>
+                        {matchWinnerText==="Team 1" ? "Continue" : "Try Again"}
+                      </button>
+                    ) : (
+                      <p role="status" className="self-center text-gray-900">Waiting for {onlinePlayerNames.p1} to continue...</p>
+                    )}
+                    <button onClick={goHome} className="bg-gray-100 text-gray-900 rounded-2xl px-6 py-3 hover:bg-gray-200">
+                      {ladderComplete ? "Return Home" : "Leave Ladder"}
+                    </button>
+                  </>
+                ) : (mode === "online" || mode === "online2v2") && matchWinnerText ? (
+                  <div className="bg-gray-900 text-white rounded-2xl px-6 py-3">Returning to lobby...</div>
                 ) : !matchWinnerText ? (
                   <div className="bg-gray-900 text-white rounded-2xl px-6 py-3">
   Next round starting...
 </div>
                 ) : mode === "ladder" ? (
                   <button onClick={onNextMatchLadder} className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">
-                    {matchWinnerText === "Team 1" ? "Next Ladder Match" : "Try Again"}
+                    {matchWinnerText === "Team 1" ? (teamSetup ? "Continue" : "Next Ladder Match") : "Try Again"}
                   </button>
                 ) : (
                   <button onClick={() => teamSetup ? openTeams(teamSetup.format) : startModeFlow(mode)} className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">
