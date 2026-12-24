@@ -5,7 +5,7 @@ import { normalizeUsername, isAllowedUsername } from '../usernameRules.js';
 
 const router = express.Router();
 const MAX_FRIENDS = 15;
-const INVITE_TYPES = new Set(['private1v1', 'private2v2', 'online2v2']);
+const INVITE_TYPES = new Set(['private1v1', 'private2v2', 'online2v2', 'ladder2v2', 'versus2v2']);
 const cutoff = USE_SQLITE ? "datetime('now','-60 seconds')" : "CURRENT_TIMESTAMP - INTERVAL '60 seconds'";
 const timeLeft = USE_SQLITE
   ? "60 + strftime('%s',gi.created_at) - strftime('%s','now')"
@@ -79,7 +79,7 @@ function requests(me, incoming, cursor) {
 route('get','/summary',async me => {
   const {rows} = await pool.query(`SELECT
     EXISTS(SELECT 1 FROM friend_requests WHERE to_user_id=$1 AND status='pending') AS requests,
-    EXISTS(SELECT 1 FROM game_invites WHERE invite_type='private1v1' AND created_at > ${cutoff}
+    EXISTS(SELECT 1 FROM game_invites WHERE created_at > ${cutoff}
       AND ((to_user_id=$1 AND status IN ('pending','accepted')) OR (from_user_id=$1 AND status='accepted'))) AS invites`,[me]);
   return {requests:!!rows[0].requests,invites:!!rows[0].invites};
 });
@@ -105,6 +105,7 @@ route('get','/',async (me,body,req) => {
     moreIncoming:received.rows.length>pageSize,
     moreOutgoing:sent.rows.length>pageSize,
     private1v1Requests:incoming('private1v1'),
+    teamRequests:invites.rows.filter(i=>i.to_user_id===me && i.status==='pending' && i.invite_type!=='private1v1'),
     private2v2Requests:incoming('private2v2'),
     online2v2Requests:incoming('online2v2'),
     sentInvites:invites.rows.filter(i=>i.from_user_id===me && i.status==='pending'),
@@ -174,8 +175,8 @@ route('post','/invite',async (me,body,req)=>{
   const inviteId=await withPair(me,other,async db=>{
     if (!await friends(db,me,other)) fail(403,'You can only invite friends');
     const args=[me,other,type];
-    const existing=await db.query(`SELECT id FROM game_invites WHERE ${pair} AND invite_type=$3
-      AND status IN ('pending','accepted') AND created_at > ${cutoff}`,args);
+    const existing=await db.query(`SELECT id FROM game_invites WHERE ${pair}
+      AND status IN ('pending','accepted') AND created_at > ${cutoff}`,[me,other]);
     if (existing.rows.length) fail(409,'You already have an active invite together');
     await db.query('INSERT INTO game_invites (from_user_id,to_user_id,invite_type) VALUES ($1,$2,$3)',args);
     const {rows}=await db.query(`SELECT id FROM game_invites WHERE from_user_id=$1 AND to_user_id=$2
@@ -209,9 +210,9 @@ route('post','/invite/respond',async (me,body,req)=>{
 });
 
 export async function privateInvite(inviteId,me) {
-  const {rows}=await pool.query(`SELECT gi.from_user_id,gi.to_user_id,${timeLeft} AS seconds_left
+  const {rows}=await pool.query(`SELECT gi.invite_type,gi.from_user_id,gi.to_user_id,${timeLeft} AS seconds_left
     FROM game_invites gi JOIN friends f ON f.user_id=gi.from_user_id AND f.friend_id=gi.to_user_id
-    WHERE gi.id=$1 AND (gi.to_user_id=$2 OR gi.from_user_id=$2) AND gi.invite_type='private1v1'
+    WHERE gi.id=$1 AND (gi.to_user_id=$2 OR gi.from_user_id=$2)
     AND gi.status='accepted' AND gi.created_at > ${cutoff}`,[inviteId,me]);
   return rows[0];
 }
@@ -220,7 +221,7 @@ export async function consumePrivate(inviteId,a,b) {
   return withPair(a,b,async db=>{
     if (!await friends(db,a,b)) return false;
     const result=await db.query(`UPDATE game_invites SET status='consumed'
-      WHERE id=$1 AND from_user_id=$2 AND to_user_id=$3 AND invite_type='private1v1'
+      WHERE id=$1 AND from_user_id=$2 AND to_user_id=$3
       AND status='accepted' AND created_at > ${cutoff}`,[inviteId,a,b]);
     return result.rowCount===1;
   });

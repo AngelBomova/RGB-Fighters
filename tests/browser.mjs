@@ -23,6 +23,8 @@ const server=createServer((req,res)=>{
     if (path==='/index.html') {
       // Keep fixture profiles local even if the built API uses another origin.
       const profile=`<script>
+        // Ignore physical pads until the controller test installs its own.
+        Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]})
         if (localStorage.getItem('rgb_token')?.startsWith('fixture-')) {
           const originalFetch=window.fetch
           window.fetch=(url,options)=>{
@@ -96,7 +98,22 @@ try {
   await click('Default skin')
   await click('All fighters')
   await click('Return Home')
+  for(const [mode,style] of [['Single Player','cpu'],['Offline','rival'],['Ladder','local']]) {
+    await click('2v2 Team Battle')
+    await click(mode)
+    assert.equal(await run("document.querySelector('section select').value"),style)
+    await capture('team-'+style)
+    await click('Start 2v2')
+    await wait(450)
+    assert.ok(await run('document.querySelector("canvas")?.width>500'))
+    await click('Move List')
+    assert.ok(!await run("document.body.innerText.includes('Practice settings')"))
+    await click('Close')
+    await click('Exit')
+    if(mode==='Ladder') await click('Return Home')
+  }
   await click('Practice')
+  assert.ok(!await run("document.body.innerText.includes('Switch to 2v2')"))
   await click('Red')
   await click('Blue')
   await click('Default Stage')
@@ -106,6 +123,7 @@ try {
   await press('d',false)
   await capture('arena')
   await click('Move List')
+  await capture('practice-normals')
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),22)
   await click('Strings')
   assert.ok(await run('document.body.innerText.includes("Cartwheel")'))

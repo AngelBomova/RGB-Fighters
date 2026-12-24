@@ -41,7 +41,7 @@ export function newRound(g,practiceReset=false) {
   g.winner=null
   g.fatal=null
   g.drill=false
-  const entries=[...g.config.humans,...g.config.ai]
+  const entries=[...g.config.humans,...g.config.ai].sort((a,b)=>a.team-b.team)
   entries.forEach((entry,i)=>{
     const x=entries.length===2?[170,720][i]:[140,240,670,780][i]
     const old=previous.find(f=>f.id===entry.slot)

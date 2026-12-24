@@ -1,4 +1,5 @@
 import { forcedColor } from './combat/access.js';
+import { randomUUID } from 'node:crypto';
 import { initializeTruth, findTruth, releaseTruth, startTruth, learnTruth } from './truth.js';
 import { startArena } from './arena.js';
 import express from 'express';
@@ -59,7 +60,7 @@ app.post('/api/match/leave', async (req, res) => {
     }
 
     const leavingSocketId =
-      match.p1.userId === decoded.id ? match.p1.socketId : match.p2.userId === decoded.id ? match.p2.socketId : null;
+      (match.players || [match.p1,match.p2]).find(p=>p.userId===decoded.id)?.socketId;
 
     if (!leavingSocketId) {
       return res.status(403).json({ ok: false, error: 'Not part of match' });
@@ -81,14 +82,14 @@ const socketUserMap = new Map();
 const matchForUser = new Map();
 function trackMatch(matchId, match) {
   activeMatches.set(matchId, match);
-  for (const player of [match.p1,match.p2]) {
-    if (!player.bot) matchForUser.set(player.userId,matchId);
+  for (const player of match.players || [match.p1,match.p2]) {
+    if (player.userId && !player.bot) matchForUser.set(player.userId,matchId);
   }
 }
 function removeMatch(matchId) {
   const match = activeMatches.get(matchId);
   if (!match) return;
-  for (const player of [match.p1,match.p2]) {
+  for (const player of match.players || [match.p1,match.p2]) {
     if (matchForUser.get(player.userId) === matchId) matchForUser.delete(player.userId);
   }
   if (match.p2.truth) releaseTruth();
@@ -127,7 +128,7 @@ app.locals.cancelPrivate = (a,b) => {
   }
 };
 
-const teamInviteSessions = new Map();
+
 const STAGES = ['default', 'recursion', 'sky', 'hourglass', 'bottom'];
 const BOT_NAMES = ['PixelRival', 'NeonByte', 'StageGhost', 'ComboBot', 'RGBCPU', 'LaglessLegend', 'PrismAI', 'OrbitBot'];
 const BOT_CHARACTERS = ['red', 'blue', 'green', 'black', 'white', 'purple', 'yellow', 'orange', 'gray', 'brown', 'pink'];
@@ -136,9 +137,99 @@ const randomStage = () => STAGES[Math.floor(Math.random() * STAGES.length)];
 const randomChoice = (items) => items[Math.floor(Math.random() * items.length)];
 const isBotPlayer = (player) => !!player?.bot;
 const socketIdsForMatch = (match) => {
-  if (Array.isArray(match?.players)) return match.players.map((player) => player.socketId).filter(Boolean);
+  if (Array.isArray(match?.players)) return [...new Set(match.players.map(player=>player.socketId).filter(Boolean))];
   return [match?.p1?.socketId, match?.p2?.socketId].filter(Boolean);
 };
+
+const queuedTeams = new Map();
+function dropTeam(entry, notify=false) {
+  clearTimeout(entry.botTimer);
+  const index=teamMatchmakingQueue.indexOf(entry);
+  if(index>=0) teamMatchmakingQueue.splice(index,1);
+  for(const p of entry.players) if(p.userId) {
+    queuedTeams.delete(p.userId);
+    if(notify) io.to(p.socketId).emit('queue:cancelled');
+  }
+}
+function cancelTeam(socket) {
+  const entry=queuedTeams.get(socket.userId);
+  if(entry?.players.some(p=>p.socketId===socket.id)) dropTeam(entry,true);
+}
+
+async function teamMember(socket,options={}) {
+  const {userId,username}=socket;
+  const character=forcedColor(username) || options.color;
+  if(!await unlockedFighter(userId,username,character)) throw new Error('Invalid team fighter');
+  const loadout=await equipped(userId,username,character);
+  const stage=STAGES.includes(options.stage)?options.stage:'default';
+  const difficulty=['easy','medium','hard'].includes(options.difficulty)?options.difficulty:'medium';
+  const enemies=[options.first,options.second].map(c=>BOT_CHARACTERS.includes(c)?c:randomChoice(BOT_CHARACTERS));
+  return {socketId:socket.id,userId,username,character,stage,loadout,difficulty,enemies};
+}
+async function partner(socket,options) {
+  const character=options.partner;
+  if(!BOT_CHARACTERS.includes(character) ||
+     !await unlockedFighter(socket.userId,forcedColor(socket.username)?'':socket.username,character))
+    throw new Error('Invalid partner');
+  const loadout=await equipped(socket.userId,socket.username,character);
+  return options.cpu ? {bot:true,character,username:'CPU',loadout} :
+    {guest:true,socketId:socket.id,character,username:'Local P2',loadout};
+}
+
+function launchTeams(left,right,format,level=0) {
+  const host=left[0], ladder=format==='ladder2v2';
+  const matchId='team_'+randomUUID();
+  const colors=ladder ? [level===9?'monochrome':level===8?'transparent':BOT_CHARACTERS[level],
+    BOT_CHARACTERS[(level+4)%BOT_CHARACTERS.length]] : host.enemies;
+  const rivals=right || colors.map((character,i)=>({character,bot:true,username:'CPU '+(i+1)}));
+  const players=[...left,...rivals].map((p,i)=>({...p,slot:['p1','p2','e1','e2'][i],team:i<2?1:2}));
+  const match={matchId,mode:'2v2',private:format!=='online2v2',players,started:true,
+    botDifficulty:ladder && level===9?'hard':format==='online2v2'?'medium':host.difficulty,
+    stage:ladder?randomStage():resolveMapVote(players.map(p=>p.stage)),format,level};
+  const common={matchId,mode:'online2v2',stage:match.stage,level:ladder?level+1:null};
+  for(const p of players) {
+    match[p.slot]=p;
+    match[p.slot+'Loadout']=p.loadout;
+    common[p.slot+'Username']=p.username;
+    common[p.slot+'Char']=match[p.slot+'Char']=p.character;
+  }
+  trackMatch(matchId,match);
+  for(const p of players.filter(p=>p.userId)) {
+    const guest=players.find(q=>q.guest && q.socketId===p.socketId);
+    io.to(p.socketId).emit('match:start',{...common,side:p.team===1?'left':'right',slot:p.slot,guestSlot:guest?.slot});
+  }
+  const room=io.to(socketIdsForMatch(match));
+  match.arena=startArena(match,(state,reliable)=>{
+    (reliable?room:room.volatile).emit('state:sync',{matchId,state});
+  },()=>{
+    if(ladder && match.arena.game.winner===1 && level<9) {
+      setTimeout(()=>{
+        if(activeMatches.get(matchId)!==match || match.resultRecorded) return;
+        removeMatch(matchId);
+        if(left.every(p=>io.sockets.sockets.has(p.socketId))) launchTeams(left,null,format,level+1);
+        else emitToMatch(match,'match:ended',{reason:'Teammate left'});
+      },2000);
+    } else settleArena(match).catch(err=>console.error('Team result failed',err));
+  });
+}
+
+function queueTeam(players) {
+  const waiting=teamMatchmakingQueue[0];
+  if(waiting) {
+    dropTeam(waiting);
+    return launchTeams(waiting.players,players,'online2v2');
+  }
+  const entry={players};
+  teamMatchmakingQueue.push(entry);
+  for(const player of players.filter(p=>p.userId)) {
+    queuedTeams.set(player.userId,entry);
+    io.to(player.socketId).emit('team:queued');
+  }
+  entry.botTimer=setTimeout(()=>{
+    dropTeam(entry);
+    launchTeams(players,null,'online2v2');
+  },15000);
+}
 
 function resolveMapVote(votes) {
   const counts = new Map();
@@ -217,6 +308,10 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       return true;
     }
     if (match.private) {
+      if (match.format==='ladder2v2' && match.level===9 && match.p1.difficulty==='hard' && p1WonText && match.arena?.game.phase==='over') {
+        for(const p of match.players.filter(p=>p.userId))
+          await unlockAchievement(p.userId,'ladder:'+p.character+':'+match.p1.difficulty);
+      }
       if (winnerId && match.arena?.game.phase==='over' && (p1WonText?match.p2Char:match.p1Char)==='rainbow')
         await unlockAchievement(winnerId,'online:rainbow');
       emitToMatch(match, 'match:result', (socketId) => {
@@ -240,7 +335,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       }
       await pool.query(
         'INSERT INTO matches (player1_id, player2_id, winner_id, p1_rounds, p2_rounds, elo_change) VALUES ($1, $2, $3, $4, $5, $6)',
-        [match.p1?.userId || null, match.p2?.userId || null, team1Won ? match.p1?.userId || null : null, p1Rounds, p2Rounds, 0]
+        [match.p1?.userId || null, match.e1?.userId || null, (team1Won ? match.p1 : match.e1)?.userId || null, p1Rounds, p2Rounds, 0]
       );
       for (const player of humans) {
         const recordResult = await pool.query('SELECT elo, wins, losses FROM users WHERE id = $1', [player.userId]);
@@ -491,36 +586,6 @@ io.on('connection', (socket) => {
     }, () => settleArena(match).catch(err => console.error('Result failed', err)));
 
     if (match.mode === '2v2') {
-      const common = {
-        matchId,
-        mode: 'online2v2',
-        stage: match.stage,
-        bot: true,
-        p1Char: match.p1Char,
-        p2Char: match.p2Char,
-        e1Char: match.e1Char,
-        e2Char: match.e2Char,
-        p1UserId: match.p1.userId || null,
-        p2UserId: match.p2.userId || null,
-        p1Username: match.p1.username,
-        p2Username: match.p2.username,
-        e1Username: match.players?.[2]?.username || 'Bot E1',
-        e2Username: match.players?.[3]?.username || 'Bot E2',
-      };
-      if (match.p1.socketId) {
-        io.to(match.p1.socketId).emit('match:start', {
-          ...common,
-          side: 'left',
-          slot: 'p1',
-        });
-      }
-      if (match.p2.socketId) {
-        io.to(match.p2.socketId).emit('match:start', {
-          ...common,
-          side: 'left',
-          slot: 'p2',
-        });
-      }
       return;
     }
 
@@ -616,93 +681,6 @@ io.on('connection', (socket) => {
     stage: randomStage(),
   });
 
-  const createOnline2v2Match = async (teamPlayers, { privateMatch = false } = {}) => {
-    const [p1, p2] = teamPlayers;
-    const enemy1 = { ...createBotOpponent(), username: randomChoice(BOT_NAMES), team: 2, slot: 'e1' };
-    const enemy2 = { ...createBotOpponent(), username: randomChoice(BOT_NAMES), team: 2, slot: 'e2' };
-    const matchId = `2v2_${p1.socketId}_${p2.socketId}_${Date.now()}`;
-
-    const players = [
-      { ...p1, team: 1, slot: 'p1' },
-      { ...p2, team: 1, slot: 'p2' },
-      enemy1,
-      enemy2,
-    ];
-
-    trackMatch(matchId, {
-      matchId,
-      mode: '2v2',
-      private: privateMatch,
-      p1: players[0],
-      p2: players[1],
-      players,
-      bot: true,
-      p1Ready: false,
-      p2Ready: false,
-      p1Char: null,
-      p2Char: null,
-      e1Char: enemy1.character,
-      e2Char: enemy2.character,
-      p1Map: null,
-      p2Map: null,
-      stage: null,
-      startTime: Date.now(),
-      started: false,
-    });
-
-    const stats = await loadPlayerStats(match);
-    if (!stats || activeMatches.get(matchId) !== match) return;
-    const [p1Stats,p2Stats] = stats;
-    const match = activeMatches.get(matchId);
-
-    io.to(p1.socketId).emit('queue:matched', {
-      matchId,
-      mode: 'online2v2',
-      opponent: { username: `${enemy1.username} + ${enemy2.username}`, wins: 0, losses: 0, bot: true },
-      teammate: { username: p2.username, wins: p2Stats.wins, losses: p2Stats.losses },
-      side: 'left',
-      slot: 'p1',
-      bot: true,
-    });
-    io.to(p2.socketId).emit('queue:matched', {
-      matchId,
-      mode: 'online2v2',
-      opponent: { username: `${enemy1.username} + ${enemy2.username}`, wins: 0, losses: 0, bot: true },
-      teammate: { username: p1.username, wins: p1Stats.wins, losses: p1Stats.losses },
-      side: 'left',
-      slot: 'p2',
-      bot: true,
-    });
-
-    setTimeout(() => {
-      const current = activeMatches.get(matchId);
-      if (!current) return;
-      startSelectTimer(matchId);
-      maybeStartMatch(matchId);
-    }, 600);
-
-    return match;
-  };
-
-  const queueTeamFor2v2 = async (teamPlayers, { privateMatch = false } = {}) => {
-    if (privateMatch) {
-      await createOnline2v2Match(teamPlayers, { privateMatch: true });
-      return;
-    }
-
-    const queuedTeam = { teamPlayers, createdAt: Date.now() };
-    queuedTeam.botTimer = setTimeout(async () => {
-      const index = teamMatchmakingQueue.indexOf(queuedTeam);
-      if (index === -1) return;
-      teamMatchmakingQueue.splice(index, 1);
-      await createOnline2v2Match(teamPlayers, { privateMatch: false }).catch((err) => console.error('2v2 bot match err', err));
-    }, 15000);
-    teamMatchmakingQueue.push(queuedTeam);
-    teamPlayers.forEach((player) => {
-      io.to(player.socketId).emit('team:queued', { waitMs: 15000 });
-    });
-  };
-
   socket.on('queue:join', async (data) => {
     const { side, mode = '1v1' } = data || {};
     const userId = socket.userId;
@@ -717,7 +695,7 @@ io.on('connection', (socket) => {
     }
 
     if (matchmakingQueue.some(p => p.userId === userId) ||
-        privateByUser.has(userId) || matchForUser.has(userId)) {
+        privateByUser.has(userId) || queuedTeams.has(userId) || matchForUser.has(userId)) {
       return socket.emit('match:error',{error:'You are already in a queue or match.'});
     }
     const queuePlayer = { socketId: socket.id, userId, username, side, mode };
@@ -758,9 +736,14 @@ io.on('connection', (socket) => {
     try {
       if (!Number.isSafeInteger(inviteId) || inviteId <= 0) return reject('Invalid invite');
       const invite = await privateInvite(inviteId,userId);
+      let member;
+      if(invite && invite.invite_type!=='private1v1') {
+        member=await teamMember(socket,data.team);
+        if(invite.invite_type==='versus2v2') member.partner=await partner(socket,data.team);
+      }
       if (revision !== joinRevision || !socket.connected) return;
       if (!invite) return reject('Invite expired or unavailable.');
-      if (privateByUser.has(userId) || matchForUser.has(userId) ||
+      if (privateByUser.has(userId) || queuedTeams.has(userId) || matchForUser.has(userId) ||
           matchmakingQueue.some(p => p.userId === userId)) {
         return reject('You are already in a queue or match.');
       }
@@ -772,7 +755,7 @@ io.on('connection', (socket) => {
         privateInviteSessions.set(inviteId,session);
       }
       privateByUser.set(userId,session);
-      session.players.set(userId,{socketId:socket.id,userId,username:socket.username});
+      session.players.set(userId,member || {socketId:socket.id,userId,username:socket.username});
       if (session.players.size === 1) return socket.emit('private:waiting',{inviteId});
 
       const {from_user_id:a,to_user_id:b} = invite;
@@ -781,7 +764,13 @@ io.on('connection', (socket) => {
       if (privateInviteSessions.get(inviteId) !== session) return;
       if (!consumed) return clearPrivate(session,'Invite expired or unavailable.');
       clearPrivate(session);
-      await createOnline1v1Match(session.players.get(a),session.players.get(b),{privateMatch:true});
+      const first=session.players.get(a), second=session.players.get(b);
+      switch(invite.invite_type) {
+        case 'private1v1': return await createOnline1v1Match(first,second,{privateMatch:true});
+        case 'online2v2': return queueTeam([first,second]);
+        case 'versus2v2': return launchTeams([first,first.partner],[second,second.partner],'versus2v2');
+        default: return launchTeams([first,second],null,invite.invite_type);
+      }
     } catch (err) {
       console.error('private join error',err);
       if (session) clearPrivate(session,'Could not join private match.');
@@ -789,63 +778,17 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('team:join', async (data) => {
+  socket.on('team:join', async options => {
+    const revision=++joinRevision;
     try {
-      const inviteId = Number(data?.inviteId);
-      if (!inviteId) return socket.emit('match:error', { error: 'Missing invite id' });
-
-      const result = await pool.query(
-        `SELECT gi.id, gi.invite_type, gi.from_user_id, gi.to_user_id, gi.status, gi.created_at,
-                from_user.username AS from_username,
-                to_user.username AS to_username
-         FROM game_invites gi
-         JOIN users from_user ON from_user.id = gi.from_user_id
-         JOIN users to_user ON to_user.id = gi.to_user_id
-         WHERE gi.id = $1`,
-        [inviteId]
-      );
-      const invite = result.rows?.[0];
-      if (!invite || invite.status !== 'accepted') return socket.emit('match:error', { error: 'Invite is not accepted yet' });
-      if (Date.now() - new Date(invite.created_at || Date.now()).getTime() > 60000) {
-        await pool.query('UPDATE game_invites SET status = $1 WHERE id = $2', ['expired', inviteId]);
-        return socket.emit('match:error', { error: 'Invite expired' });
-      }
-      if (!['private2v2', 'online2v2'].includes(invite.invite_type)) {
-        return socket.emit('match:error', { error: 'This is not a 2v2 invite' });
-      }
-      if (Number(socket.userId) !== Number(invite.from_user_id) && Number(socket.userId) !== Number(invite.to_user_id)) {
-        return socket.emit('match:error', { error: 'You are not part of this invite' });
-      }
-
-      const session = teamInviteSessions.get(inviteId) || {
-        invite,
-        participants: new Map(),
-      };
-      session.participants.set(Number(socket.userId), {
-        socketId: socket.id,
-        userId: socket.userId,
-        username: socket.username,
-        teamInviteId: inviteId,
-      });
-      teamInviteSessions.set(inviteId, session);
-      socket.emit('team:waiting', { inviteId, inviteType: invite.invite_type });
-
-      const fromPlayer = session.participants.get(Number(invite.from_user_id));
-      const toPlayer = session.participants.get(Number(invite.to_user_id));
-      if (!fromPlayer || !toPlayer) return;
-
-      teamInviteSessions.delete(inviteId);
-      await pool.query('UPDATE game_invites SET status = $1 WHERE id = $2', ['consumed', inviteId]);
-      await queueTeamFor2v2(
-        [
-          { ...fromPlayer, username: invite.from_username },
-          { ...toPlayer, username: invite.to_username },
-        ],
-        { privateMatch: invite.invite_type === 'private2v2' }
-      );
-    } catch (err) {
-      console.error('team join error', err);
-      socket.emit('match:error', { error: 'Could not join 2v2 team' });
+      const players=await Promise.all([teamMember(socket,options),partner(socket,options)]);
+      if(!socket.connected || revision!==joinRevision) return;
+      if(privateByUser.has(socket.userId) || queuedTeams.has(socket.userId) ||
+          matchForUser.has(socket.userId) || matchmakingQueue.some(p=>p.userId===socket.userId))
+        return socket.emit('match:error',{error:'You are already playing.'});
+      queueTeam(players);
+    } catch {
+      socket.emit('match:error',{error:'Choose unlocked fighters for both slots.'});
     }
   });
 
@@ -907,7 +850,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('input:send', (data) => {
-    activeMatches.get(data?.matchId)?.arena?.input(socket.id, data?.inputs);
+    const arena=activeMatches.get(data?.matchId)?.arena;
+    arena?.input(socket.id,data?.inputs);
+    if(data?.guest) arena?.input(socket.id,data.guest,true);
   });
 
   socket.on('queue:cancel', () => {
@@ -918,20 +863,13 @@ io.on('connection', (socket) => {
       if (queued?.botTimer) clearTimeout(queued.botTimer);
       socket.emit('queue:cancelled');
     }
-    const teamIndex = teamMatchmakingQueue.findIndex((entry) => entry.teamPlayers?.some((player) => player.socketId === socket.id));
-    if (teamIndex !== -1) {
-      const [queuedTeam] = teamMatchmakingQueue.splice(teamIndex, 1);
-      if (queuedTeam?.botTimer) clearTimeout(queuedTeam.botTimer);
-      queuedTeam.teamPlayers?.forEach((player) => {
-        if (player.socketId) io.to(player.socketId).emit('queue:cancelled');
-      });
-    }
+    cancelTeam(socket);
   });
 
   function leaveMatch() {
     const matchId = matchForUser.get(socket.userId);
     const match = activeMatches.get(matchId);
-    if (match && (match.p1.socketId === socket.id || match.p2.socketId === socket.id)) {
+    if (match && socketIdsForMatch(match).includes(socket.id)) {
       forfeitMatch(matchId, socket.id).catch(err => console.error('forfeit error',err));
     }
   }
@@ -945,12 +883,7 @@ io.on('connection', (socket) => {
       const [queued] = matchmakingQueue.splice(queueIndex, 1);
       if (queued?.botTimer) clearTimeout(queued.botTimer);
     }
-    const teamQueueIndex = teamMatchmakingQueue.findIndex((entry) => entry.teamPlayers?.some((player) => player.socketId === socket.id));
-    if (teamQueueIndex !== -1) {
-      const [queuedTeam] = teamMatchmakingQueue.splice(teamQueueIndex, 1);
-      if (queuedTeam?.botTimer) clearTimeout(queuedTeam.botTimer);
-    }
-
+    cancelTeam(socket);
     socketUserMap.delete(socket.id);
   });
 });

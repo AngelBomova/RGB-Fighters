@@ -517,3 +517,21 @@ test('Practice settings do not affect a regular match',()=>{
   assert.equal(game.inputLog,undefined)
   assert.equal(game.fighters[0].x,170)
 })
+
+test('online local teammate uses P2 keys without changing the primary slot',()=>{
+  const sent=[]
+  const refs={pausedRef:{current:false},keysPressed:{current:{o:true,arrowdown:true,'8':true}},
+    p1BindsRef:{current:DEFAULT_P1},p2BindsRef:{current:DEFAULT_P2},
+    p1ControllerBindsRef:{current:DEFAULT_P1_CONTROLLER},
+    socketRef:{current:{emit:(event,data)=>sent.push({event,...data})}}}
+  const match={matchId:'teams',slot:'e1',guestSlot:'e2'}
+  const {capture}=gameDriver(null,match,refs,()=>{})
+  capture()
+  capture()
+  assert.equal(sent.length,1)
+  assert.deepEqual(sent[0].inputs,{attack1:true})
+  assert.deepEqual(sent[0].guest,{duck:true,attack2:true})
+  refs.keysPressed.current={o:true}
+  capture()
+  assert.deepEqual(sent[1].guest,{})
+})

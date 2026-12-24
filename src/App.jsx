@@ -9,6 +9,7 @@ import homepageUrl from "./assets/homepage.png";
 import rgbLogoUrl from "./assets/RGBlogo.png";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import api from "./api";
+import Teams from './online/Teams';
 import Friends, { FriendsBadge } from "./online/Friends";
 import Login from "./online/Login";
 import Leaderboard from "./online/Leaderboard";
@@ -150,7 +151,10 @@ function FighterGame() {
   const [pinDevice,setPinDevice] = useState("keyboard");
   const [restart, setRestart] = useState(0);
   const [privateOpponent,setPrivateOpponent] = useState("");
-  const pendingTeamInviteRef = useRef(null);
+  const [teamSetup,setTeamSetup]=useState(null);
+  const [teamMenu,setTeamMenu]=useState(null);
+  const [inviteType,setInviteType]=useState("private1v1");
+  const [teamLevel,setTeamLevel]=useState(null);
 
   const sendOnlineMapVote = (stageKey, { playSound = true } = {}) => {
     const matchId = charSelect?.matchId || (matched && matched.matchId) || (onlineMatchRef.current && onlineMatchRef.current.matchId);
@@ -926,6 +930,17 @@ const toggleFullscreen = async () => {
       ladder: false,
     };
 
+    if (teamSetup && (mode==="teamsLocal" || mode==="ladder")) {
+      const {color,partner,first,second,cpu,rivals}=teamSetup;
+      const ladder=mode==="ladder";
+      const enemy=ladder ? (ladderIndex===9?"monochrome":ladderIndex===8?"transparent":ladderOppOrder[ladderIndex]) : first;
+      const ally={slot:rivals || cpu?"ally":"p2",team:1,color:partner};
+      const rival={slot:rivals?"p2":"ai1",team:2,color:enemy};
+      return {...base,ladder,stage,difficulty:ladder && ladderIndex===9?"hard":difficulty,
+        humans:[{slot:"p1",team:1,color},...(rivals?[rival]:cpu?[]:[ally])],
+        ai:[...(rivals || cpu?[ally]:[]),...(rivals?[]:[rival]),
+          {slot:"ai2",team:2,color:ladder?ladderOppOrder[(ladderIndex+4)%8]:second}]};
+    }
     if (mode === "online2v2") {
       const match = onlineMatchRef.current || {};
       return {
@@ -1031,7 +1046,7 @@ const toggleFullscreen = async () => {
     }
 
     return { ...base, humans: [], ai: [], difficulty: null, stage: "default" };
-  }, [mode, offlineColor, p1Color, p2Color, opp1Color, opp2Color, difficulty, stage, ladderIndex, ladderOppOrder, matched, onlinePlayerNames]);
+  }, [teamSetup, mode, offlineColor, p1Color, p2Color, opp1Color, opp2Color, difficulty, stage, ladderIndex, ladderOppOrder, matched, onlinePlayerNames]);
 
   useEffect(() => {
     const handleUnlock = () => unlockAudio();
@@ -1179,7 +1194,16 @@ const toggleFullscreen = async () => {
     resetAll();
   };
 
+  const openTeams = (initial,invite=null) => {
+    setTeamMenu({initial,invite});
+    setMode("teams");
+    setMenuStep("teams");
+    setSettingsOpen(false);
+  };
   const startModeFlow = (m) => {
+    setTeamSetup(null);
+    setTeamLevel(null);
+    setInviteType("private1v1");
     playSfx("menu_select");
     setLadderExitConfirmOpen(false);
     setMode(m);
@@ -1214,6 +1238,7 @@ const toggleFullscreen = async () => {
     }
 
     if (m === "online2v2") {
+      setOnlineError("");
       if (!user && !getAuthToken()) {
         setMode("login");
         setMenuStep("login");
@@ -1407,7 +1432,7 @@ const toggleFullscreen = async () => {
     if (!settingsOpen || settingsTab !== "moves") return null;
     const match = onlineMatchRef.current;
     const slot = localSlot(match);
-    const players = fightersRef.current.filter(f => match ? f.id===slot : f.human);
+    const players = fightersRef.current.filter(f => match ? f.id===slot || f.id===match.guestSlot : f.human);
     const device = deviceRef.current;
 
     return (
@@ -1420,7 +1445,7 @@ const toggleFullscreen = async () => {
           </div>
           {players.length>0 && <MoveList
             players={players} device={device} pins={visiblePins(pins,match)} setPins={setPins}
-            selectedSlot={match ? slot : moveSlot} onSelect={setMoveSlot}
+            selectedSlot={match && !match.guestSlot ? slot : moveSlot} onSelect={setMoveSlot}
             bindings={[device==="keyboard" ? p1Binds : p1ControllerBinds, p2Binds]}
             training={mode==="practice" && training}
             onTrain={changes => {
@@ -2036,15 +2061,10 @@ const toggleFullscreen = async () => {
     return <AchievementScreen />;
   }
 
-  const joinOnline = (privateInvite = null) => {
+  const joinOnline = (privateInvite = null, team = null) => {
     setOnlineError("");
     if (socketRef.current) socketRef.current.disconnect();
     setPrivateOpponent(privateInvite?.username || "");
-    const teamInvite = mode === "online2v2" ? pendingTeamInviteRef.current : null;
-    if (mode === "online2v2" && !teamInvite?.inviteId) {
-      setOnlineError("Invite a friend from Friends List first, then accept/join the 2v2 request.");
-      return;
-    }
     const sockToken = token || (typeof localStorage !== 'undefined' ? localStorage.getItem('rgb_token') : null);
     const s = createSocket(sockToken);
     try {
@@ -2060,10 +2080,10 @@ const toggleFullscreen = async () => {
 
     s.on('connect', () => {
       setOnlineError("");
-      if (teamInvite?.inviteId) {
-        s.emit('team:join', { inviteId: teamInvite.inviteId });
-      } else if (privateInvite?.id) {
-        s.emit('private:join', { inviteId: privateInvite.id });
+      if (privateInvite?.id) {
+        s.emit('private:join', { inviteId: privateInvite.id, team });
+      } else if(team) {
+        s.emit('team:join',team);
       } else {
         s.emit('queue:join', { side: 'left' });
       }
@@ -2080,14 +2100,15 @@ const toggleFullscreen = async () => {
       setOnlineError(payload?.error || "Matchmaking error.");
     });
 
-    s.on('team:waiting', () => {
-      setQueueing(true);
-      setOnlineError("Waiting for your friend to join the 2v2 team...");
+    s.on('queue:cancelled', () => {
+      s.disconnect();
+      setQueueing(false);
+      setOnlineError("Your teammate left the queue.");
     });
-
     s.on('team:queued', () => {
+      setPrivateOpponent("");
       setQueueing(true);
-      setOnlineError("Team ready. Searching for opponents... bot team starts after 15 seconds if nobody is found.");
+      setOnlineError("");
     });
 
     s.on('queue:matched', (d) => {
@@ -2190,7 +2211,9 @@ const toggleFullscreen = async () => {
 
     s.on('match:start', (d) => {
       setPrivateOpponent("");
-      pendingTeamInviteRef.current = null;
+      setQueueing(false);
+      setOnlineError("");
+      setTeamLevel(d.level || null);
       resetAll();
       if (d?.matchId) {
         setMatched((prev) => (prev && prev.matchId === d.matchId ? prev : { ...(prev || {}), matchId: d.matchId, side: d.side }));
@@ -2207,6 +2230,7 @@ const toggleFullscreen = async () => {
         p2Username: d.p2Username,
         mode: d.mode || (privateInvite ? "online" : mode),
         slot: d.slot,
+        guestSlot: d.guestSlot,
         p1Char: d.p1Char,
         p2Char: d.p2Char,
         e1Char: d.e1Char,
@@ -2279,26 +2303,40 @@ const toggleFullscreen = async () => {
   };
 
   if (mode === "friends" && menuStep === "friends") {
-    return Layout({children:<Friends token={getAuthToken()} username={user?.username} onExit={goHome}
+    return Layout({children:<Friends inviteType={inviteType} token={getAuthToken()} username={user?.username} onExit={goHome}
       onJoin={invite => {
+        if(invite.invite_type!=="private1v1") {
+          const format={private2v2:"single",ladder2v2:"ladder",online2v2:"online",versus2v2:"versus"}[invite.invite_type];
+          return openTeams(format,{...invite,host:user?.id===invite.from_user_id});
+        }
         startModeFlow("online");
         joinOnline(invite);
       }} />});
   }
 
-  if (mode === "online2v2" && menuStep === "online2v2") {
-    return (
-      <Layout>
-        <div className="bg-white rounded-3xl p-10 text-center max-w-3xl w-full border border-black/5 text-gray-900" style={{ boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.06)" }}>
-          <h1 className="text-5xl font-light mb-4">2v2 Online</h1>
-          <p className="text-gray-500 mb-6">Invite a friend from the Friends List, then queue together as a team.</p>
-          <div className="flex justify-center gap-3 flex-wrap">
-            <button onClick={() => startModeFlow("friends")} className="bg-gray-900 text-white rounded-2xl px-6 py-3">Open Friends List</button>
-            <button onClick={goHome} className="bg-gray-200 text-gray-900 rounded-2xl px-6 py-3">Return Home</button>
-          </div>
-        </div>
-      </Layout>
-    );
+  if (mode==="teams") {
+    const {initial,invite}=teamMenu;
+    return Layout({children:<Teams initial={initial} invite={invite} username={user?.username}
+      canUse={canUseColor} stages={ONLINE_STAGE_CHOICES}
+      onLogin={()=>startModeFlow("login")}
+      onExit={invite ? ()=>startModeFlow("friends") : goHome}
+      onInvite={type=>{startModeFlow("friends"); setInviteType(type);}}
+      onPlay={setup=>{
+        if(setup.remote) {
+          startModeFlow("online2v2");
+          joinOnline(invite,setup);
+          return;
+        }
+        const ladder=setup.format==="ladder";
+        startModeFlow(ladder?"ladder":"teamsLocal");
+        setTeamSetup(setup);
+        setP1Color(setup.color);
+        setP2Color(setup.rivals?setup.first:setup.partner);
+        setDifficulty(setup.difficulty);
+        setStage(ladder?randStage():setup.stage);
+        if(ladder) setLadderOppOrder(shuffle(LADDER_POOL_COLORS).slice(0,8));
+        setMenuStep("playing");
+      }}/>});
   }
 
   if (mode === "customize") return Layout({children:
@@ -2325,7 +2363,7 @@ const toggleFullscreen = async () => {
               { key: "ladder", title: "Ladder", desc: "Face all the colors" },
               { key: "offline", title: "1v1 Offline", desc: "Local PvP (P1 vs P2)" },
               { key: "online", title: "1v1 Online", desc: "Play against real players online" },
-              // { key: "online2v2", title: "2v2 Online", desc: "Invite a friend and queue as a team" },
+              { key: "teams", title: "2v2 Team Battle" },
               { key: "friends", title: "Friends List" },
               { key: "customize", title: "Customize" },
               { key: "achievements", title: "Achievements", desc: "Collect them all" },
@@ -2334,7 +2372,7 @@ const toggleFullscreen = async () => {
               return (
                 <button
                   key={m.key}
-                  onClick={() => startModeFlow(m.key)}
+                  onClick={() => m.key==="teams" ? openTeams("single") : startModeFlow(m.key)}
                   className={`text-left rounded-3xl p-8 border transition ${
                     "bg-white border-gray-100 hover:scale-[0.99] active:scale-95"
                   }`}
@@ -2413,6 +2451,7 @@ const toggleFullscreen = async () => {
                 </table>
               </div>
               <div className="flex flex-col items-center gap-4">
+                {mode==="online2v2" && !privateOpponent && queueing && <p role="status">Searching for a team. CPU opponents join after 15 seconds.</p>}
                 {privateOpponent && queueing && <p role="status">Waiting for {privateOpponent} to join...</p>}
                 {matched && (
                   <div className="p-4 border rounded-md w-full max-w-md">
@@ -2432,10 +2471,10 @@ const toggleFullscreen = async () => {
                 )}
                 {!(queueing || charSelect || matched || onlineMatchRef.current?.matchId) ? (
                 <button
-                  onClick={() => privateOpponent ? startModeFlow("friends") : joinOnline()}
+                  onClick={() => privateOpponent ? startModeFlow("friends") : mode==="online2v2" ? openTeams("online") : joinOnline()}
                   className="bg-green-600 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition"
                 >
-                  {mode === "online2v2" ? "Join Team Queue" : privateOpponent ? "Back to Friends List" : "Search For Opponent"}
+                  {privateOpponent ? "Back to Friends List" : mode === "online2v2" ? "Choose Team" : "Search For Opponent"}
                 </button>
                 ) : (
                   <button onClick={() => {
@@ -2448,9 +2487,11 @@ const toggleFullscreen = async () => {
                     setMatched(null);
                     setOnlineError("");
                     if (privateOpponent) startModeFlow("friends");
+                    else if(mode==="online2v2") openTeams("online");
                   }} className="bg-yellow-600 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">{privateOpponent ? "Leave Private Lobby" : "Cancel Search"}</button>
                 )}
                 {onlineError && <div className="text-red-500 text-sm max-w-md">{onlineError}</div>}
+                {!queueing && !matched && !privateOpponent && mode==="online" && <button className="rounded-xl bg-blue-100 px-5 py-3" onClick={()=>openTeams("online")}>Switch to 2v2</button>}
                 {!queueing && !matched && !privateOpponent &&
                   <button onClick={() => startModeFlow("friends")} className="bg-gray-100 text-gray-900 rounded-2xl px-6 py-3">Friends List</button>}
                 <button onClick={() => { goHome(); localStorage.removeItem('rgb_token'); setToken(null); setUser(null); setAchievements([]); }} className="bg-red-600 text-white rounded-2xl px-6 py-3">Logout</button>
@@ -2472,6 +2513,7 @@ const toggleFullscreen = async () => {
       <Layout>
         <div className="bg-white rounded-3xl p-16 text-center max-w-6xl border border-black/5" style={{ boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.06)" }}>
           <h1 className="text-6xl font-light text-gray-900 mb-4">Choose Player 1</h1>
+          {mode!=="practice" && <button className="mb-3 bg-blue-100 text-blue-900 rounded-xl py-2 px-4" onClick={()=>openTeams(mode==="coop"?"offline":mode)}>Switch to 2v2</button>}
           <p className="text-xl font-light text-gray-500 mb-10">
             {mode === "practice"
               ? "Practice — Pick your fighter"
@@ -2771,7 +2813,7 @@ const toggleFullscreen = async () => {
   }
 
   if (menuStep === "playing") {
-    const ladderLabel = mode === "ladder" ? `Ladder Match ${ladderIndex + 1} / ${LADDER_TOTAL_MATCHES}` : null;
+    const ladderLabel = teamLevel && mode==="online2v2" ? `Team Ladder ${teamLevel} / 10` : mode === "ladder" ? `Ladder Match ${ladderIndex + 1} / ${LADDER_TOTAL_MATCHES}` : null;
 
     const onExit = () => {
       if (mode === "ladder") {
@@ -2834,7 +2876,7 @@ const toggleFullscreen = async () => {
             fontSize:"clamp(10px, min(1.27vw, 2.29vh), 26px)",lineHeight:1.16
           }}>
           {hudPins.filter(pin=>pin.team===team).sort((a,b)=>a.slot.localeCompare(b.slot)).map(({id,slot,color,name,command})=>{
-            const index=!pinMatch && slot==="p2"?1:0;
+            const index=(pinMatch ? slot===pinMatch.guestSlot : slot==="p2")?1:0;
             const pad=index===0 && pinDevice!=="keyboard";
             const binds=index===1?p2Binds:pad?p1ControllerBinds:p1Binds;
             return <div key={id} style={{marginLeft:team===2?"auto":0, textAlign:team===2?"right":"left"}} className="bg-slate-950/90 rounded-md px-2 py-1 w-fit max-w-full">
@@ -2899,7 +2941,7 @@ const toggleFullscreen = async () => {
               <div className="flex gap-3 justify-center flex-wrap">
                 {(mode === "online" || mode === "online2v2") && matchWinnerText ? (
                   <div className="bg-gray-900 text-white rounded-2xl px-6 py-3">
-                    Returning to lobby...
+                    {teamLevel && teamLevel<10 && matchWinnerText==="Team 1" ? "Next team loading..." : "Returning to lobby..."}
                   </div>
                 ) : !matchWinnerText ? (
                   <div className="bg-gray-900 text-white rounded-2xl px-6 py-3">
@@ -2910,7 +2952,7 @@ const toggleFullscreen = async () => {
                     {matchWinnerText === "Team 1" ? "Next Ladder Match" : "Try Again"}
                   </button>
                 ) : (
-                  <button onClick={() => startModeFlow(mode)} className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">
+                  <button onClick={() => teamSetup ? openTeams(teamSetup.format) : startModeFlow(mode)} className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">
                     Back to Mode Menu
                   </button>
                 )}
@@ -2946,7 +2988,7 @@ const toggleFullscreen = async () => {
                 onClick={() => {
                   setLadderWin(false);
                   setLadderIndex(0);
-                  startModeFlow("ladder");
+                  if(teamSetup) openTeams("ladder"); else startModeFlow("ladder");
                 }}
                 className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition"
               >

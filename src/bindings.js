@@ -75,7 +75,7 @@ export function localSlot(match) {
 }
 
 export function visiblePins(pins,match) {
-  return match ? pins.filter(pin=>pin.slot===localSlot(match)) : pins
+  return match ? pins.filter(pin=>pin.slot===localSlot(match) || pin.slot===match.guestSlot) : pins
 }
 
 export function commandText(command,binds,device) {

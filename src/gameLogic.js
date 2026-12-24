@@ -28,9 +28,10 @@ export function gameDriver(game,match,refs,playSfx) {
     const pressed=pausedRef.current?{}:keysPressed.current
     const p1=readActions(pressed,p1BindsRef.current,p1ControllerBindsRef.current)
     if (match) {
-      const data=JSON.stringify(p1)
+      const guest=match.guestSlot ? readActions(pressed,p2BindsRef.current) : undefined
+      const data=JSON.stringify([p1,guest])
       if (sent!==data) {
-        socketRef.current?.emit('input:send',{matchId:match.matchId,inputs:p1})
+        socketRef.current?.emit('input:send',{matchId:match.matchId,inputs:p1,guest})
         sent=data
       }
     } else {

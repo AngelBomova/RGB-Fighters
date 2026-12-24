@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { invitations } from './teamModes'
 import api, { friendsSummary } from '../api';
 import { createFriendsSocket } from '../socket';
 
@@ -37,7 +38,7 @@ function useFriends(token, load) {
       if (!active) return;
       setData(result);
       setError('');
-      const invites = [...(result.private1v1Requests || []), ...(result.sentInvites || []), ...(result.acceptedInvites || [])];
+      const invites = [...(result.private1v1Requests || []), ...(result.teamRequests || []), ...(result.sentInvites || []), ...(result.acceptedInvites || [])];
       const seconds = Math.min(...invites.map(i => Number(i.seconds_left)), result.invites ? 60 : Infinity);
       if (Number.isFinite(seconds)) expiry = setTimeout(refresh, Math.max(1,seconds+1)*1000);
     }).catch(err => {
@@ -52,11 +53,12 @@ export function FriendsBadge({token}) {
   const {data} = useFriends(token,friendsSummary);
   if (!data?.requests && !data?.invites) return null;
   return <span className="mt-2 inline-block rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-800">
-    {data.invites ? 'Private 1v1' : 'Friend request'}
+    {data.invites ? 'Game invite' : 'Friend request'}
   </span>;
 }
 
-export default function Friends({token,username,onJoin,onExit}) {
+export default function Friends({token,username,onJoin,onExit,inviteType='private1v1'}) {
+  const [type,setType]=useState(inviteType);
   const [cursors,setCursors] = useState({});
   const load = useCallback(auth => api.getFriends(auth,cursors), [cursors]);
   const {data,error,refresh} = useFriends(token,load);
@@ -122,10 +124,10 @@ export default function Friends({token,username,onJoin,onExit}) {
   }
 
   function friendRow(friend) {
-    const sent = data.sentInvites.find(i => i.invite_type==='private1v1' && i.to_user_id===friend.id);
-    const ready = data.acceptedInvites.find(i => i.invite_type==='private1v1' &&
+    const sent = data.sentInvites.find(i =>  i.to_user_id===friend.id);
+    const ready = data.acceptedInvites.find(i =>
       (i.to_user_id===friend.id || i.from_user_id===friend.id));
-    const received = data.private1v1Requests.some(i => i.from_user_id===friend.id);
+    const received = [...data.private1v1Requests,...(data.teamRequests || [])].some(i => i.from_user_id===friend.id);
     return <li key={friend.id} className={row}>
       <div>
         <div className="font-medium">{friend.username}</div>
@@ -137,10 +139,10 @@ export default function Friends({token,username,onJoin,onExit}) {
             onClick={() => update(() => api.unfriend(token,friend.id), () => setRemoving(null))}>Confirm removal</button>
           <button className={secondary} onClick={() => setRemoving(null)}>Keep</button>
         </> : <>
-          {ready ? <button className={accept} onClick={() => onJoin(ready)}>Join 1v1</button>
+          {ready ? <button className={accept} onClick={() => onJoin(ready)}>{ready.invite_type==='private1v1'?'Join 1v1':'Join '+invitations[ready.invite_type]}</button>
             : sent ? <button className={secondary} onClick={() => update(() => api.respondGameInvite(token,sent.id,'cancel'))}>Cancel invite</button>
             : received ? <span className="text-sm text-blue-700">Invited you</span>
-            : <button className={primary} onClick={() => update(() => api.sendGameInvite(token,friend.id,'private1v1'))}>Invite to 1v1</button>}
+            : <button className={primary} onClick={() => update(() => api.sendGameInvite(token,friend.id,type))}>Invite to {type==='private1v1'?'1v1':'2v2'}</button>}
           <button className={secondary} onClick={() => setRemoving(friend.id)}>Remove</button>
         </>}
       </div>
@@ -172,9 +174,9 @@ export default function Friends({token,username,onJoin,onExit}) {
         {error || message || (full ? 'Your list is full. Remove a friend to make room.' : !data && 'Loading friends...')}
       </div>
       {data && <>
-        {data.private1v1Requests.map(invite =>
+        {[...data.private1v1Requests,...(data.teamRequests || [])].map(invite =>
           <div key={invite.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-blue-50 p-4">
-            <span><strong>{invite.username}</strong> invited you to a private 1v1.</span>
+            <span><strong>{invite.username}</strong> invited you to {invitations[invite.invite_type]}.</span>
             <div className="flex gap-2">
               <button className={accept} onClick={() => update(() => api.respondGameInvite(token,invite.id,'accept'), () => onJoin(invite))}>Accept &amp; join</button>
               <button className={secondary} onClick={() => update(() => api.respondGameInvite(token,invite.id,'decline'))}>Decline</button>
@@ -185,7 +187,12 @@ export default function Friends({token,username,onJoin,onExit}) {
             <h2 className="flex items-center justify-between text-xl font-medium">Friends
               <span className="rounded-full bg-gray-100 px-3 py-1 text-sm">{data.friends.length} / {data.limit}</span>
             </h2>
-            <p className="my-3 text-sm text-gray-600">Private matches leave your record and rating unchanged. Invites expire in one minute. Once accepted, select Join 1v1 within a minute.</p>
+            <label className="block my-3 text-sm font-semibold">Invite to
+              <select className="ml-2 rounded-xl border border-gray-200 px-3 py-2" value={type} onChange={e=>setType(e.target.value)}>
+                {Object.entries(invitations).map(([key,name])=><option key={key} value={key}>{key==='private1v1'?name:'2v2 '+name}</option>)}
+              </select>
+            </label>
+            <p className="my-3 text-sm text-gray-600">Only public matches affect your record. Invites expire in one minute. After acceptance, both players have one minute to join.</p>
             {!data.friends.length && <p className="rounded-xl bg-gray-50 p-5 text-sm text-gray-600">Add a friend by username to play a private match.</p>}
             <ul className="divide-y divide-gray-100">{data.friends.map(friendRow)}</ul>
           </section>

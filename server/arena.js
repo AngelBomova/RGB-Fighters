@@ -17,13 +17,13 @@ export function onlineConfig(match) {
 export function startArena(match,broadcast,complete) {
   const g=createMatch(onlineConfig(match))
   if (match.p2.truth) g.scouting = {prior:match.p2.habits, observed:match.p2.observed}
-  const queues={p1:[],p2:[]}
+  const queues={p1:[],p2:[],e1:[],e2:[]}
   let last=performance.now()
   let lastFatalTick=-1
   let sentPhase=''
   const advance=fixedClock(()=>{
     if (g.phase==='over') return
-    step(g,{p1:queues.p1.shift(),p2:queues.p2.shift()})
+    step(g,{p1:queues.p1.shift(),p2:queues.p2.shift(),e1:queues.e1.shift(),e2:queues.e2.shift()})
   })
   const timer=setInterval(()=>{
     const now=performance.now()
@@ -47,7 +47,12 @@ export function startArena(match,broadcast,complete) {
   return {
     game:g,
     stop:()=>clearInterval(timer),
-    input(socketId,raw) {
+    input(socketId,raw,guest=false) {
+      if (match.mode==='2v2') {
+        const player=match.players.find(p=>p.socketId===socketId && !!p.guest===guest && !p.bot)
+        if (player) queueInput(queues[player.slot],raw)
+        return
+      }
       const slot=match.p1.socketId===socketId?'p1':match.p2.socketId===socketId?'p2':null
       if (slot) queueInput(queues[slot],raw)
     },

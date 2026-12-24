@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { io } from 'socket.io-client'
 import { setTimeout as delay } from 'node:timers/promises'
 
-test('friends, private matchmaking and simultaneous accepts', {timeout:45000}, async t => {
+test('friends, private matches, public teams and simultaneous accepts', {timeout:90000}, async t => {
   const port = 43000+Math.floor(Math.random()*5000)
   const base = 'http://127.0.0.1:'+port
   const server = spawn(process.execPath,['server/index.js'],{windowsHide:true,env:{...process.env,
@@ -92,6 +92,92 @@ test('friends, private matchmaking and simultaneous accepts', {timeout:45000}, a
   const replay = once(left,'match:error')
   join(left,inviteId)
   await replay
+  // Reuse authenticated clients to exercise team membership and input routing.
+  const setup={color:'red',partner:'blue',stage:'sky',difficulty:'hard',first:'orange',second:'white'}
+  async function accepted(sender,receiver,target,inviteType) {
+    const {inviteId}=await api(sender,'/invite',{friendId:target,inviteType})
+    assert.equal((await api(receiver)).teamRequests[0].invite_type,inviteType)
+    await api(receiver,'/invite/respond',{inviteId,action:'accept'})
+    return inviteId
+  }
+  async function pair(s1,s2,id) {
+    const waiting=once(s1,'private:waiting')
+    s1.emit('private:join',{inviteId:id,team:setup})
+    await waiting
+    s2.emit('private:join',{inviteId:id,team:{...setup,color:'green'}})
+  }
+  for(const format of ['private2v2','versus2v2','ladder2v2']) {
+    const id=await accepted(a,b,friendId,format)
+    const starts=[left,right].map(s=>once(s,'match:start'))
+    await pair(left,right,id)
+    const [[one],[two]]=await Promise.all(starts)
+    assert.equal(one.matchId,two.matchId)
+    assert.equal(one.level,format==='ladder2v2'?1:null)
+    assert.equal(two.slot,format==='versus2v2'?'e1':'p2')
+    assert.equal(one.e1Char,format==='ladder2v2'?'red':format==='versus2v2'?'green':'orange')
+    const [{state}]=await once(right,'state:sync')
+    assert.equal(state.fighters.length,4)
+    assert.equal(state.fighters.filter(p=>p.human).length,format==='versus2v2'?4:2)
+    if(format==='versus2v2') {
+      assert.equal(two.guestSlot,'e2')
+      let next=state
+      while(next.phase!=='fight') next=(await once(right,'state:sync'))[0].state
+      right.emit('input:send',{matchId:two.matchId,inputs:{moveLeft:true},guest:{duck:true}})
+      for(let i=0;i<30 && !next.fighters[3].ducking;i++) next=(await once(right,'state:sync'))[0].state
+      assert.equal(next.fighters[3].id,'e2')
+      assert.ok(next.fighters[3].ducking)
+      assert.ok(next.fighters[2].x<670)
+      assert.ok(!next.fighters[1].ducking)
+    }
+    const done=once(left,'match:result')
+    right.emit('match:leave')
+    await done
+    assert.equal((await api(a)).friends[0].losses,0)
+  }
+  const d=await register('Titan')
+  await api(c,'/request',{username:'Titan'})
+  await api(d,'/respond',{requestId:(await api(d)).incoming[0].id,action:'accept'})
+  const fourth=await connect(d)
+  const clients=[left,right,stranger,fourth]
+  const queued=once(left,'team:queued')
+  const online=clients.map(s=>once(s,'match:start'))
+  await pair(left,right,await accepted(a,b,friendId,'online2v2'))
+  await queued
+  await pair(stranger,fourth,await accepted(c,d,d.user.id,'online2v2'))
+  const players=(await Promise.all(online)).map(([p])=>p)
+  assert.deepEqual(players.map(p=>p.slot),['p1','p2','e1','e2'])
+  assert.equal(new Set(players.map(p=>p.matchId)).size,1)
+  const results2=clients.map(s=>once(s,'match:result'))
+  fourth.emit('match:leave')
+  assert.deepEqual((await Promise.all(results2)).map(([r])=>r.winner),[true,true,false,false])
+  const cancel=once(left,'queue:cancelled')
+  left.emit('team:join',setup)
+  await once(left,'team:queued')
+  left.emit('queue:cancel')
+  await cancel
+  await api(c,'/unfriend',{friendId:d.user.id})
+  const localStarts=[left,stranger].map(s=>once(s,'match:start'))
+  left.emit('team:join',setup)
+  await once(left,'team:queued')
+  stranger.emit('team:join',{...setup,cpu:true})
+  const [[local],[solo]]=await Promise.all(localStarts)
+  assert.equal(local.guestSlot,'p2')
+  assert.equal(solo.slot,'e1')
+  assert.equal(solo.guestSlot,undefined)
+  const [{state:teams}]=await once(stranger,'state:sync')
+  assert.deepEqual(teams.fighters.map(f=>f.human),[true,true,true,false])
+  const completed=once(left,'match:result')
+  stranger.emit('match:leave')
+  await completed
+  const fallback=once(left,'match:start')
+  left.emit('team:join',setup)
+  await once(left,'team:queued')
+  const [fallbackMatch]=await fallback
+  assert.equal(fallbackMatch.e1Username,'CPU 1')
+  assert.equal(fallbackMatch.e2Username,'CPU 2')
+  const fallbackEnd=once(left,'match:result')
+  left.emit('match:leave')
+  await fallbackEnd
   const next = await api(a,'/invite',{friendId})
   assert.notEqual(next.inviteId,inviteId)
   await api(b,'/invite/respond',{inviteId:next.inviteId,action:'accept'})
