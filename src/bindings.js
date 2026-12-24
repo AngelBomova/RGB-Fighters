@@ -81,11 +81,14 @@ export function visiblePins(pins,match) {
 export function commandText(command,binds,device) {
   if (command==='breaker') return label(binds.breaker,device)
   const directions={D:'Down',U:'Up',J:'Jump',F:'Forward',B:'Back'}
+  // Specials use two directions followed by the attack name on every device.
+  const special=/^[DBF]{2}[1-4]$/.test(command)
   const parts=command.split(' ')
   return parts.map(part=>[...part.replace('+','')].map(c=>{
     if (directions[c]) return directions[c]
     const action=c==='T'?'throw':'attack'+c
     const name=ACTION_LABELS[action].replace(/^\d . /,'')
+    if (special) return name
     const key=label(binds[action],device)
     return parts.length>1 ? key : name+' ('+key+')'
   }).join(part.length===2 || part.includes('+')?' + ':' \u203a ')).join(' , ')

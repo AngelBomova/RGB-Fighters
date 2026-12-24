@@ -28,7 +28,7 @@ export function cast(g,p,spawn) {
   if (!target) return
   const elapsed=a.frame-m.startup
   if (id==='rainbowball' && elapsed%12===0) shoot(g,p,m,{radius:7,life:115})
-  if (id==='heal' && a.hold%20===0) p.health=Math.min(p.maxHealth,p.health+1)
+  if (id==='heal' && a.hold%m.healInterval===0) p.health=Math.min(p.maxHealth,p.health+1)
   if (id==='grayhammer' && elapsed%30===0) a.victims=[]
   if (elapsed || (m.channel && a.hold)) return
   if (id==='orangeharpoon' && p.tether) {

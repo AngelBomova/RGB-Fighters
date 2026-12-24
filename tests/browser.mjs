@@ -132,7 +132,7 @@ try {
   await click('Special Moves')
   assert.equal(await run('document.querySelectorAll("tbody tr").length'),3)
   await click('Pin to screen')
-  assert.ok(await run("document.querySelector('aside').innerText.includes('Back \u203a Forward \u203a Low Punch (I)')"))
+  assert.ok(await run("document.querySelector('aside').innerText.endsWith('Back \u203a Forward \u203a Low Punch')"))
   await click('Strings')
   for(let i=0;i<5;i++) await click('Pin to screen')
   assert.equal(await run("document.querySelector('aside').children.length"),5)

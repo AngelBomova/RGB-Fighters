@@ -153,7 +153,7 @@ const specials = {
   ],
   green: [
     special('BF2','poisonorb','Poison drain','Unblockable',0,32,1,25,150,{speed:12,push:0,hitstun:0,ticks:5,drain:1}),
-    special('DD2','heal','Regenerate','Self',0,120,1,12,20,{...guard,channel:true}),
+    special('DD2','heal','Regenerate','Self',0,70,1,12,20,{...guard,channel:true,healInterval:30}),
     special('DB1','greenarc','Toxic arc','Unblockable',4,26,1,21,90),
   ],
   black: [

@@ -30,8 +30,8 @@ test('keyboard, both standard pad directions and custom bindings match the displ
     assert.deepEqual(read('rb'),{throw:true})
   }
   const saved=migrate({punch:'h',kick:'n',special1:'m',special2:'u'},DEFAULT_P1)
-  assert.equal(commandText('BF2',saved,'keyboard',1),'Back \u203a Forward \u203a Low Punch (N)')
-  assert.equal(commandText('BF2',saved,'keyboard',-1),'Back \u203a Forward \u203a Low Punch (N)')
+  assert.equal(commandText('BF2',saved,'keyboard',1),'Back \u203a Forward \u203a Low Punch')
+  assert.equal(commandText('BF2',saved,'keyboard',-1),'Back \u203a Forward \u203a Low Punch')
   assert.equal(commandText('112'.split('').join(' '),DEFAULT_P1_CONTROLLER,'ps',1),'\u25b3 , \u25b3 , \u25a1')
   const {g,p}=setup()
   for (const k of ['a','d','n']) step(g,{p1:readActions({[k]:true},saved)})
@@ -534,4 +534,27 @@ test('online local teammate uses P2 keys without changing the primary slot',()=>
   refs.keysPressed.current={o:true}
   capture()
   assert.deepEqual(sent[1].guest,{})
+})
+
+test('special instructions use attack names across all devices',()=>{
+  for(const book of Object.values(books)) for(const {command} of book.specials) {
+    const name=['High Punch','Low Punch','High Kick','Low Kick'][Number(command.at(-1))-1]
+    for(const device of ['keyboard','xbox','ps']) {
+      assert.ok(commandText(command,device==='keyboard'?DEFAULT_P1:DEFAULT_P1_CONTROLLER,device).endsWith(name))
+    }
+  }
+})
+
+test('Regenerate heals at frame 60 and every 30 held frames until release or full HP',()=>{
+  for(const [health,release] of [[80,59],[80,95],[98,150]]) {
+    const {g,p}=setup('green',500)
+    p.health=health
+    step(g,{p1:{duck:true}})
+    step(g,{p1:{}})
+    for(let frame=1;frame<=160;frame++){
+      step(g,{p1:frame<=release?{duck:true,attack2:true}:{}})
+      const gained=Math.max(0,1+Math.floor((Math.min(frame,release)-60)/30))
+      assert.equal(p.health,Math.min(100,health+gained),'frame '+frame)
+    }
+  }
 })

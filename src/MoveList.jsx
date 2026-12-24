@@ -144,7 +144,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
       black:'Hold the last button to charge. Release to fire the damage shown above your fighter.',
       yellow:'Hold the last button to delay Lightning tether or maintain Reflect. Release to end the hold.',
       orange:'Repeat the harpoon command while tethered to pull and stun for 2 seconds, even during cooldown.',
-      green:'Hold Regenerate for 1.7 seconds to start healing. Release to stop.',
+      green:'Hold Low Punch to regain 1 HP after 1 second, then 1 HP every half second. Release to stop.',
     }[p.color]}</p>}
     {training && <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
       <h3 className="mb-2 font-semibold">Practice settings</h3>
