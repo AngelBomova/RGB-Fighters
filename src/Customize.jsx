@@ -3,7 +3,7 @@ import { createMatch } from '../server/combat/match.js'
 import { selectionColors, forcedColor } from '../server/combat/access.js'
 import { items, owns } from '../server/combat/cosmetics.js'
 import { drawPreview } from './render'
-import { saveOutfit } from './api'
+import { saveOutfit, shopRequest } from './api'
 
 function Preview({color,outfit,large}) {
   const ref=useRef(null)
@@ -20,7 +20,7 @@ function Preview({color,outfit,large}) {
   return <canvas ref={ref} width="512" height="560" className="mx-auto max-w-full" style={{width:large?290:112}}/>
 }
 
-export default function Customize({username,token,achievements,outfits,onSave,onExit}) {
+export default function Customize({username,token,shopEnabled,achievements,outfits,onSave,onExit}) {
   const [color,choose]=useState(null)
   const [slot,change]=useState('Hats')
   const [draft,update]=useState({})
@@ -36,6 +36,16 @@ export default function Customize({username,token,achievements,outfits,onSave,on
     else delete next[slot]
     update(next)
     report('')
+  }
+  async function buy(id) {
+    saving(true)
+    try {
+      const {url}=await shopRequest(token,'checkout',{id})
+      window.location.assign(url)
+    } catch (e) {
+      report(e.error || 'Checkout unavailable.')
+      saving(false)
+    }
   }
   async function confirm() {
     saving(true)
@@ -72,7 +82,12 @@ export default function Customize({username,token,achievements,outfits,onSave,on
         })}
         <p className="text-sm text-slate-600 mt-5">Each purchase unlocks all fighter colors. Try on any style for free.</p>
         {locked.includes('crown') && <p className="text-sm mt-3">Beat Rainbow online to unlock the Rainbow Crown.</p>}
-        {locked.some(id=>id!=='crown') && <p className="text-sm mt-3">Checkout coming soon. Remove unowned items to save.</p>}
+        {shopEnabled && Object.entries(draft).map(([category,id])=>{
+          const [name,price]=items[category][id]
+          return price && !unlocked(id) ? <button key={id} className={button+'mt-2 w-full bg-slate-900 text-white'}
+            onClick={()=>buy(id)}>Buy {name} &middot; ${price}</button> : null
+        })}
+        {!shopEnabled && locked.some(id=>id!=='crown') && <p className="text-sm mt-3">Checkout coming soon. Remove unowned items to save.</p>}
         {!username && <p className="text-sm mt-3">Sign in to save outfits.</p>}
         <button disabled={!username || !!locked.length || busy} className={button+'mt-5 w-full bg-blue-600 text-white disabled:opacity-40'} onClick={confirm}>
           {busy?'Saving...':'Confirm outfit'}</button>

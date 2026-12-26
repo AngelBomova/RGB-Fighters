@@ -14,6 +14,7 @@ import authRoutes from './routes/auth.js';
 import leaderboardRoutes from './routes/leaderboard.js';
 import achievementsRoutes, { unlockAchievement, unlockedFighter, equipped } from './routes/achievements.js';
 import friendsRoutes, { INVITE_TYPES, privateInvite, consumePrivate } from './routes/friends.js';
+import { checkout, stripeWebhook } from './routes/shop.js';
 import { verifySocketToken } from './middleware/auth.js';
 
 const app = express();
@@ -37,7 +38,9 @@ const io = new Server(httpServer, {
 });
 
 app.use(cors());
+app.post('/api/shop/webhook',express.raw({type:'application/json'}),stripeWebhook);
 app.use(express.json());
+app.use('/api/shop',checkout);
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, version: SERVER_VERSION, inviteTypes: [...INVITE_TYPES] });
@@ -240,7 +243,7 @@ function queueTeam(players) {
   }
   entry.botTimer=setTimeout(()=>{
     dropTeam(entry);
-    const names=BOT_NAMES.filter(name=>!players.some(p=>p.username===name));
+    const names=BOT_NAMES.filter(name=>!/(CPU|Bot|AI)$/.test(name) && !players.some(p=>p.username===name));
     const opponents=players.map(()=>({
       bot:true,character:randomChoice(BOT_CHARACTERS),
       username:names.splice(Math.floor(Math.random()*names.length),1)[0]

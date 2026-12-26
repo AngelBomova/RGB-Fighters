@@ -1,5 +1,6 @@
 import { hasSecondFatal, fighterUnlocked, selectionColors, allRegularColors, forcedColor } from '../combat/access.js';
 import { allowedOutfit } from '../combat/cosmetics.js';
+import { shopEnabled } from './shop.js';
 import { roster } from '../combat/moves.js';
 import express from 'express';
 import pool from '../db.js';
@@ -38,7 +39,7 @@ router.get('/', verifyToken, async (req, res) => {
       ...defaultAchievementsForUsername(username),
     ]);
     const outfits = await loadOutfits(req.userId,username,[...merged]);
-    res.json({ achievements: [...merged].sort(), outfits });
+    res.json({ achievements: [...merged].sort(), outfits, shopEnabled });
   } catch (err) {
     console.error('Achievements fetch error:', err);
     res.status(500).json({ error: 'Server error' });

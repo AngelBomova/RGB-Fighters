@@ -109,6 +109,13 @@ try {
   await click('Sneakers')
   assert.ok(await run("document.body.innerText.includes('Checkout coming soon')"))
   await capture('outfit')
+  for(const [name,hat,shirt,pants,shoes] of [
+    ['samurai','Samurai Helmet','Reactor Armor','Neon Joggers','Winged Shoes'],
+    ['varsity','Top Hat','Varsity Jacket','Cargo Pants','Combat Boots']
+  ]){
+    for(const label of ['Hats',hat,'Shirts',shirt,'Pants',pants,'Shoes',shoes]) await click(label)
+    await capture(name)
+  }
   await click('Hats')
   await click('Rainbow Crown')
   await capture('crown')

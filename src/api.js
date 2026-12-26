@@ -14,6 +14,13 @@ async function request(path, opts = {}) {
   return data;
 }
 
+export function shopRequest(token,path,body) {
+  return request('/api/shop/'+path,{
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify(body),
+  });
+}
+
 export function saveOutfit(token,color,outfit) {
   return request('/api/achievements/outfit',{
     method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},

@@ -7,7 +7,7 @@ import { arenaZoom, render } from '../src/render.js'
 import { fighterUnlocked, forcedColor, selectionColors, hasSecondFatal } from '../server/combat/access.js'
 import { chargeDamage } from '../server/combat/moves.js'
 import { visiblePins } from '../src/bindings.js'
-import { allowedOutfit } from '../server/combat/cosmetics.js'
+import { allowedOutfit, items } from '../server/combat/cosmetics.js'
 import { pose } from '../server/combat/pose.js'
 import { guards, resolve } from '../server/combat/hits.js'
 
@@ -777,6 +777,18 @@ test('Breaking a pound freeze frees the defender without interrupting Transparen
   advance(g,m.total)
   assert.equal(p.action,null)
   assert.equal(g.phase,'fight')
+})
+
+test('the eight permanent accounts own every cosmetic, and purchases apply across colors',()=>{
+  const accounts=['Austin7','Monochrome','Transparent','Angel','Server Owner','Rainbow','Jinxy','Sebas']
+  for (const [slot,catalog] of Object.entries(items)) for(const [id,[,price]] of Object.entries(catalog)){
+    const request={[slot]:id}
+    for(const user of accounts) assert.deepEqual(allowedOutfit(user,[],request),request)
+    assert.deepEqual(allowedOutfit('Player',[],request),{})
+    if(id==='crown') continue
+    assert.ok(price>0 && price<=4)
+    assert.deepEqual(allowedOutfit('Player',['cosmetic:'+id],request),request)
+  }
 })
 
 test('Crown entitlement, account-wide item ownership and unchanged combat geometry',()=>{

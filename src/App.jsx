@@ -8,7 +8,7 @@ import { DEFAULT_P1, DEFAULT_P2, DEFAULT_P1_CONTROLLER, ACTION_LABELS, commandTe
 import homepageUrl from "./assets/homepage.png";
 import rgbLogoUrl from "./assets/RGBlogo.png";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import api from "./api";
+import api, { shopRequest } from "./api";
 import Teams from './online/Teams';
 import Friends, { FriendsBadge } from "./online/Friends";
 import Login from "./online/Login";
@@ -51,7 +51,8 @@ function LadderChampion({color,outfit}) {
 function FighterGame() {
   const [tailwindLoaded, setTailwindLoaded] = useState(false);
 
-  const [mode, setMode] = useState("home");
+  const [checkoutReturn]=useState(()=>new URLSearchParams(window.location.search).get('shop'));
+  const [mode, setMode] = useState(checkoutReturn?"customize":"home");
 
   const [menuStep, setMenuStep] = useState("idle");
   const menuStepRef = useRef(menuStep);
@@ -90,21 +91,25 @@ function FighterGame() {
       return;
     }
     let mounted = true;
-    api.getAchievements(token).then((data) => {
+    const confirmation=checkoutReturn?.startsWith('cs_')
+      ? shopRequest(token,'confirm',{session:checkoutReturn}).catch(()=>null)
+      : Promise.resolve();
+    if (checkoutReturn) window.history.replaceState(null,'',window.location.pathname);
+    confirmation.then(()=>api.getAchievements(token)).then((data) => {
       if (!mounted) return;
-      setWardrobe({token,outfits:data.outfits || {}});
+      setWardrobe({token,shopEnabled:data.shopEnabled,outfits:data.outfits || {}});
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {
       if (mounted) setAchievements([]);
     });
     return () => (mounted = false);
-  }, [token]);
+  }, [token,checkoutReturn]);
 
   const refreshAchievements = () => {
     const authToken = token || (typeof localStorage !== "undefined" ? localStorage.getItem("rgb_token") : null);
     if (!authToken) return;
     api.getAchievements(authToken).then((data) => {
-      setWardrobe({token:authToken,outfits:data.outfits || {}});
+      setWardrobe({token:authToken,shopEnabled:data.shopEnabled,outfits:data.outfits || {}});
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {});
   };
@@ -2378,8 +2383,8 @@ const toggleFullscreen = async () => {
   }
 
   if (mode === "customize") return Layout({children:
-    <Customize username={user?.username} token={token} achievements={achievements} outfits={outfits}
-      onSave={(color,outfit)=>setWardrobe({token,outfits:{...outfits,[color]:outfit}})} onExit={goHome}/>
+    <Customize shopEnabled={wardrobe.token===token && wardrobe.shopEnabled} username={user?.username} token={token} achievements={achievements} outfits={outfits}
+      onSave={(color,outfit)=>setWardrobe({...wardrobe,token,outfits:{...outfits,[color]:outfit}})} onExit={goHome}/>
   });
 
   if (mode === "home") {

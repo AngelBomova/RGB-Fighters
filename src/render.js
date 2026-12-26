@@ -38,7 +38,43 @@ function dress(ctx,p,{legs,arms,spine},color,tick) {
     line(ctx,points,fill,width)
   }
   const between=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
-  if (Pants) for (const [start,knee] of legs) {
+  const gold='#fbbf24', steel='#334155', light='#e2e8f0'
+  const neon='hsl('+(184+22*Math.sin(tick*.07))+' 100% 68%)'
+  const plate=(points,fill,border=ink)=>{
+    ctx.beginPath()
+    for (const [x,y] of points) ctx.lineTo(x,y)
+    ctx.closePath()
+    ctx.fillStyle=fill
+    ctx.fill()
+    ctx.strokeStyle=border
+    ctx.lineWidth=1.5
+    ctx.stroke()
+  }
+  if (Pants==='cargo' || Pants==='pulse') for (const [start,knee,foot] of legs) {
+    const cargo=Pants==='cargo'
+    const ankle=between(knee,foot,.8)
+    band([start,knee,ankle],cargo?14:12,cargo?color:ink)
+    line(ctx,[start,knee,ankle],cargo?'#0004':color,cargo?14:9)
+    if (cargo) {
+      const [x,y]=between(start,knee,.57)
+      ctx.save()
+      ctx.translate(x,y)
+      ctx.rotate(Math.atan2(start[0]-knee[0],knee[1]-start[1]))
+      plate([[-6,-5],[6,-5],[6,4],[0,6],[-6,4]],color)
+      line(ctx,[[-5,-3],[0,0],[5,-3]],steel,2)
+      circle(ctx,0,0,1.3,light)
+      ctx.restore()
+      line(ctx,[between(knee,foot,.12),between(knee,foot,.3)],steel,10)
+    } else {
+      ctx.save()
+      ctx.shadowColor=neon
+      ctx.shadowBlur=6
+      line(ctx,[between(start,knee,.2),knee,between(knee,ankle,.65)],neon,2.3)
+      circle(ctx,...ankle,4,neon,1.5)
+      ctx.restore()
+    }
+  }
+  if (Pants==='shorts') for (const [start,knee] of legs) {
     band([start,between(start,knee,.72)],15)
     line(ctx,[between(start,knee,.3),between(start,knee,.72)],trim,2)
   }
@@ -47,12 +83,59 @@ function dress(ctx,p,{legs,arms,spine},color,tick) {
     ctx.translate(x,y)
     if (!p.grounded || y<p.y-6) ctx.rotate(Math.atan2(knee[0]-x,y-knee[1]))
     ctx.scale(p.facing,1)
-    band([[-1,-4],[-1,0],[8,1]],10)
-    line(ctx,[[-6,4],[12,4]],'#fff',3)
-    line(ctx,[[2,-4],[4,-2]],trim,2)
+    if (Shoes==='boots') {
+      plate([[-7,-12],[5,-12],[6,-4],[13,-2],[14,4],[-7,4]],steel)
+      band([[-5,-11],[4,-11]],3,color)
+      line(ctx,[[8,-2],[11,0]],color,4)
+      for (const y of [-7,-4,-1]) line(ctx,[[0,y],[4,y]],light,1.4)
+      line(ctx,[[-6,4],[13,4]],ink,4)
+      for (let i=-5;i<=12;i+=4) line(ctx,[[i,5],[i,6]],ink,2)
+    } else {
+      band([[-1,-4],[-1,0],[8,1]],10)
+      line(ctx,[[-6,4],[12,4]],Shoes==='wings'?gold:'#fff',3)
+      line(ctx,[[2,-4],[4,-2]],trim,2)
+      if (Shoes==='wings') {
+        ctx.rotate(.13*Math.sin(tick*.17))
+        plate([[-2,-2],[-16,-5],[-12,-7],[-19,-11],[-13,-10],[-20,-18],[-6,-13],[0,-6]],'#fff')
+        line(ctx,[[-13,-12],[-5,-7]],'#94a3b8',1.5)
+        circle(ctx,-3,-4,4,ink)
+        circle(ctx,-3,-4,3,gold)
+      }
+    }
     ctx.restore()
   }
-  if (Shirts) {
+  if (Shirts==='varsity' || Shirts==='reactor') {
+    const armor=Shirts==='reactor'
+    for (const [start,elbow,wrist] of arms) {
+      band([start,elbow,between(elbow,wrist,.6)],12,armor?steel:light)
+      band([between(elbow,wrist,.56),between(elbow,wrist,.7)],10,color)
+    }
+    ctx.save()
+    ctx.translate(...hip)
+    ctx.rotate(Math.atan2(neck[0]-hip[0],hip[1]-neck[1]))
+    ctx.scale(p.facing,Math.hypot(neck[0]-hip[0],neck[1]-hip[1])/30)
+    if (armor) {
+      plate([[-14,-27],[12,-27],[9,-5],[0,1],[-10,-4]],steel)
+      for (const y of [-13,-7]) line(ctx,[[-8,y],[0,y+4],[8,y]],color,3)
+      plate([[-15,-27],[-6,-31],[0,-26],[7,-30],[14,-26],[11,-17],[0,-11],[-12,-17]],color)
+      band([[-13,-25],[-16,-21]],8,color)
+      ctx.shadowBlur=8
+      ctx.shadowColor=neon
+      plate([[-4,-21],[1,-26],[6,-21],[1,-14]],neon)
+      circle(ctx,1,-21,2,'white')
+    } else {
+      plate([[-12,-25],[-6,-30],[6,-30],[12,-25],[10,1],[-10,1]],color)
+      line(ctx,[[-9,-3],[9,-3]],ink,5)
+      line(ctx,[[-9,-3],[9,-3]],light,1.5)
+      line(ctx,[[-7,-29],[0,-24],[7,-29]],ink,4)
+      line(ctx,[[-7,-29],[0,-24],[7,-29]],light,1.6)
+      line(ctx,[[1,-23],[1,-6]],ink,1.5)
+      for (const y of [-20,-14,-8]) circle(ctx,1,y,1.2,'#fff')
+      plate([[-10,-22],[-3,-22],[-3,-16],[-6,-13],[-10,-16]],gold)
+    }
+    ctx.restore()
+  }
+  if (Shirts==='hoodie') {
     for (const [start,elbow,wrist] of arms) band([start,elbow,between(elbow,wrist,.63)],12)
     band([between(hip,neck,.18),between(hip,neck,.82)],21)
     line(ctx,[between(hip,neck,.12),between(hip,neck,.85)],'#0002',19)
@@ -66,7 +149,22 @@ function dress(ctx,p,{legs,arms,spine},color,tick) {
   ctx.translate(...head)
   ctx.rotate(Math.atan2(head[0]-neck[0],neck[1]-head[1])-p.facing*.24)
   ctx.scale(p.facing,1)
-  if (Hats==='headband') {
+  if (Hats==='tophat') {
+    plate([[-9,-8],[-12,-26],[12,-26],[9,-8]],steel)
+    line(ctx,[[-7,-23],[-6,-15]],'#64748b',2)
+    plate([[-10,-15],[10,-15],[10,-9],[-10,-9]],color)
+    plate([[3,-15],[9,-15],[9,-9],[3,-9]],gold)
+    band([[-15,-8],[15,-8]],3,steel)
+  } else if (Hats==='kabuto') {
+    for (let i=0;i<3;i++) {
+      const x=-11-i*2,y=-8+i*5
+      plate([[x,y],[-6,y],[-5,y+6],[x-3,y+6]],color)
+    }
+    plate([[-14,-6],[-11,-15],[-5,-20],[5,-20],[11,-15],[14,-6]],color)
+    line(ctx,[[-12,-7],[14,-7]],ink,3)
+    plate([[-18,-24],[-8,-17],[0,-15],[10,-18],[18,-25],[15,-16],[0,-9],[-14,-15]],gold)
+    plate([[-4,-15],[0,-21],[4,-15],[0,-10]],color)
+  } else if (Hats==='headband') {
     band([[-10,-6],[-22,-9+Math.sin(tick*.12)*2]],3)
     band([[-10,-6],[-19,1]],3)
     band([[-10,-6],[10,-6]],4)

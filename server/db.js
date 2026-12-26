@@ -26,13 +26,17 @@ async function initPostgres() {
 
 async function initSqlite() {
   try {
-    const mod = await import('better-sqlite3').catch(async err => {
-      if (err.code !== 'ERR_MODULE_NOT_FOUND' || process.env.NODE_ENV === 'production') throw err;
-      return { default: (await import('node:sqlite')).DatabaseSync };
-    });
-    const Database = mod.default || mod;
     const dbFile = process.env.SQLITE_DB_FILE || path.join(__dirname, 'db.sqlite');
-    const db = new Database(dbFile);
+    let db;
+    try {
+      const {default:Database} = await import('better-sqlite3');
+      db = new Database(dbFile);
+    } catch (err) {
+      if (process.env.NODE_ENV === 'production' ||
+          (err.code !== 'ERR_MODULE_NOT_FOUND' && !err.message.includes('Could not locate the bindings file'))) throw err;
+      const {DatabaseSync} = await import('node:sqlite');
+      db = new DatabaseSync(dbFile);
+    }
     const convertPostgresPlaceholders = (sql, params = []) => {
       const convertedParams = [];
       const convertedSql = sql.replace(/\$(\d+)/g, (_, indexText) => {
