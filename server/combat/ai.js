@@ -46,6 +46,7 @@ function read(g,p,q) {
 }
 
 function keys(p,symbol) {
+  if (symbol==='1+3') return {attack1:true,attack3:true}
   if (symbol==='2+4') return {attack2:true,attack4:true}
   const result={}
   if (symbol.includes('U')) result.jump=true
@@ -64,23 +65,38 @@ function command(p,ai,cmd) {
   ai.queue.push({})
 }
 
+// A -22 jump with 1.2 gravity rises 191 units. Leave a margin for
+// steering on the descent and aim inside each ledge, even at the corners.
+const inset=(l,x)=>Math.max(l.x+18,Math.min(l.x+l.width-18,x))
+const supporting=(g,p)=>g.platforms.find(l=>l.y===p.y && p.x>=l.x && p.x<=l.x+l.width)
+const steer=(p,x)=>Math.abs(x-p.x)<4?{}:{[x>p.x?'moveRight':'moveLeft']:true}
+
+function nextLedge(g,start,goal,p) {
+  const queue=[{ledge:start}], seen=new Set([start])
+  for (const {ledge,first} of queue) {
+    const candidates=g.platforms.filter(l=>!seen.has(l) && ledge.y-l.y<=190 &&
+      Math.abs(inset(l,inset(ledge,l.x))-inset(ledge,l.x))<=120)
+    candidates.sort((a,b)=>Math.abs(inset(a,p.x)-p.x)-Math.abs(inset(b,p.x)-p.x))
+    for (const l of candidates) {
+      if (l===goal) return first || l
+      seen.add(l)
+      queue.push({ledge:l,first:first || l})
+    }
+  }
+}
+
 function travel(g,p,t,ai) {
-  let x=t.x
-  const above=t.y<p.y-64
-  if (above && p.grounded) {
-    // Prefer an intermediate ledge when the destination is above jump height.
-    const step=g.platforms.filter(l=>l.y<p.y-30 && l.y>=p.y-190)
-      .map(l=>({x:Math.min(l.x+l.width-20,Math.max(l.x+20,t.x)),y:l.y}))
-      .sort((a,b)=>Math.hypot(a.x-t.x,a.y-t.y)-Math.hypot(b.x-t.x,b.y-t.y))[0]
-    if (step) x=step.x
-  }
-  const dir=x>p.x?'moveRight':'moveLeft'
-  if (p.grounded && t.y>p.y+65 && Math.abs(p.x-t.x)<110) return {duck:true,jump:true}
-  if (above && p.grounded && ai.jumpAt<=g.tick && Math.abs(x-p.x)<150) {
-    ai.jumpAt=g.tick+46
-    return {[dir]:true,jump:true}
-  }
-  return Math.abs(x-p.x)>10?{[dir]:true}:{}
+  const start=p.grounded && supporting(g,p)
+  const goal=!t.air && supporting(g,t)
+  if (!start || !goal || goal===start) return steer(p,t.x)
+  if (p.status.noJump || p.buffer.held.jump) return {}
+  if (goal.y>start.y) return {duck:true,jump:true}
+  const step=nextLedge(g,start,goal,p)
+  if (!step || step.y>start.y) return {duck:true,jump:true}
+  const takeoff=inset(start,inset(step,p.x))
+  if (Math.abs(takeoff-p.x)>4) return steer(p,takeoff)
+  ai.landing=inset(step,p.x)
+  return {...steer(p,ai.landing),jump:true}
 }
 
 function usableSpecial(m,p,t,dx,dy) {
@@ -141,6 +157,7 @@ export function think(g,p) {
   }
   const rand=g.random, book=books[p.color]
   if (p.stun || p.juggle || p.down || p.status.freeze || p.breakTime) {
+    ai.landing=null
     ai.queue=[]
     ai.held={}
     if (p.breakers && p.combo && (p.juggle || p.combo.hits>=2) &&
@@ -165,6 +182,15 @@ export function think(g,p) {
     }
     return {}
   }
+  if (ai.landing!=null) {
+    if (!p.grounded) return steer(p,ai.landing)
+    ai.landing=null
+    ai.held={}
+  }
+  // Navigation needs precise takeoff and jump-release edges between decisions.
+  if (!t.air && !t.threat && !t.juggle && (dy>68 ||
+      (p.grounded && dx>75 && supporting(g,p)!==supporting(g,t))))
+    return travel(g,p,t,ai)
   if (g.tick<ai.next) return ai.held
   ai.next=g.tick+Math.ceil(s.delay*(.55+rand()*.65))
   ai.held={}

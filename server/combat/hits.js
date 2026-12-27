@@ -1,4 +1,4 @@
-import { active, invincible, airLimit, comboLimit, uppercutLimit } from './moves.js'
+import { active, comboPercent, invincible, airLimit, comboLimit, uppercutLimit } from './moves.js'
 import { clampX, land } from './arena.js'
 import { createBuffer } from './input.js'
 import { onSpecialHit } from './specials.js'
@@ -137,7 +137,7 @@ export function resolve(g,contacts) {
     }
     const prior=q.combo
     const hits=1+(prior?.hits || 0)
-    const percent=m.pellets?100:Math.max(10,100-12*(hits-1))
+    const percent=m.pellets?100:comboPercent(hits)
     const scaled=m.damage*percent*(p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)
     const amount=Math.min(q.form || q.health,Math.max(m.damage?1:0,Math.floor(scaled/100)))
     const throwing=m.id==='monochromegrab' && hits<comboLimit && q.juggle<airLimit-1

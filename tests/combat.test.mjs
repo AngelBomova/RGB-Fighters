@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMatch, step, fixedClock, snapshot, practiceFatal, newRound } from '../server/combat/match.js'
 import { books, roster, active } from '../server/combat/moves.js'
-import { stages } from '../server/combat/arena.js'
+import { platforms, stages } from '../server/combat/arena.js'
 import { arenaZoom, render } from '../src/render.js'
 import { fighterUnlocked, forcedColor, selectionColors, hasSecondFatal } from '../server/combat/access.js'
 import { chargeDamage } from '../server/combat/moves.js'
@@ -21,6 +21,7 @@ function duel(color='red',distance=43,stage='default') {
 }
 const advance=(g,n)=>{for(let i=0;i<n;i++) step(g)}
 function key(symbol,facing=1) {
+  if (symbol==='1+3') return {attack1:true,attack3:true}
   if (symbol==='2+4') return {attack2:true,attack4:true}
   const input={}
   if (symbol.includes('U')) input.jump=true
@@ -86,17 +87,40 @@ for (const color of roster) {
   test(color+' dialed strings reach every hit',()=>{
     for (const route of book.strings) {
       const {g,p,q}=duel(color,40)
-      const seen=[]
+      const seen=[],damage=[]
+      assert.equal(book.normals.D1.damage,10)
       const inputs=route.hits.flatMap(m=>[key(m.command),{}])
       for (let i=0;i<110;i++) {
         step(g,{p1:inputs[i] || {}})
         if (p.action?.frame===1 && !g.stop) seen.push(p.action.move)
+        const loss=100-q.health-damage.reduce((a,b)=>a+b,0)
+        if (loss) damage.push(loss)
       }
       assert.deepEqual(seen.map(m=>m.name),route.hits.map(m=>m.name),route.command)
-      assert.ok(q.health<100,route.command)
+      assert.deepEqual(damage,route.damage.filter(Boolean),route.command)
+      if (color!=='pink' || route.command!=='F2 4 1') assert.equal(damage.length,route.hits.length)
     }
   })
 }
+for (const stage in stages) test(stage+' CPU approaches across every pair of platforms',()=>{
+  const ledges=platforms(stage)
+  for (const difficulty of ['easy','medium','hard','expert']) for (const start of ledges)
+    for (const goal of ledges) for (const edge of [.1,.9]) {
+      let seed=42
+      const g=createMatch({stage,difficulty,humans:[{slot:'p1',color:'red',team:1}],
+        ai:[{slot:'cpu',color:'blue',team:2}]},()=> (seed=seed*16807%2147483647)/2147483647)
+      g.phase='fight'
+      const [q,p]=g.fighters
+      p.x=start.x+start.width*edge
+      p.y=start.y
+      q.x=goal.x+goal.width*(1-edge)
+      q.y=goal.y
+      const reached=()=>q.health<100 || (p.grounded && p.y===q.y && Math.abs(p.x-q.x)<80)
+      for (let k=0;k<480 && !reached();k++) step(g)
+      assert.ok(reached(),JSON.stringify({difficulty,start,goal,edge}))
+    }
+})
+
 test('Red grounded finishes and counters',()=>{
   for (const [i,route] of books.red.strings.entries()) {
     const {g,p,q}=duel()
@@ -218,7 +242,7 @@ test('third uppercut animates through a falling opponent and the next combo gets
     if (starts===3 && p.action) assert.equal(p.action.contact,undefined)
   }
   assert.equal(starts,3)
-  assert.equal(q.health,78)
+  assert.equal(q.health,82)
   assert.ok(!q.combo && q.grounded)
   step(g,{p1:key('D1')})
   advance(g,11)
@@ -321,13 +345,18 @@ test('six-frame poke beats every other attack, new jab range and held directiona
 })
 
 test('Shared commands are intentional and each launcher allows an air catch',()=>{
-  const seen=new Set()
   for (const color of roster) {
     const b=books[color]
+    const seen=new Set(), prefixes=new Map()
     for (const r of b.strings) {
-      const shared=(color==='yellow' && ['1 1 2','2 1 2','F3 2'].includes(r.command)) || (color==='brown' && r.command==='B1 4 3') || (color==='pink' && r.command==='1 2 3') || (color==='transparent' && r.command==='B1 2 4')
-      assert.equal(seen.has(r.command),shared,color+' '+r.command)
+      assert.ok(!seen.has(r.command),color+' '+r.command)
       seen.add(r.command)
+      let path=''
+      for (const m of r.hits) {
+        path+=' '+m.command
+        if (prefixes.has(path)) assert.deepEqual(m,prefixes.get(path),color+path)
+        prefixes.set(path,m)
+      }
     }
     const pops=b.strings.filter(r=>r.hits.some(m=>m.launch))
     assert.equal(pops.length,color==='red'?0:1)
@@ -500,8 +529,8 @@ test('an uppercut starts a 12-contact air chain, scales per hit and forces a lan
     step(g,{p1:i===0?key('D1'):i>11 && i%5===0?key('1'):{}})
   }
   assert.equal(p.counter.hits,12)
-  assert.equal(p.counter.damage,25)
-  assert.equal(q.health,75)
+  assert.equal(p.counter.damage,23)
+  assert.equal(q.health,77)
   assert.ok(q.down)
   const d=duel()
   for (const damage of [20,17,15,12,10,8,5,3,2,2]) {

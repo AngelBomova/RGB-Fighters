@@ -131,7 +131,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
             <td className="p-1">{!j && pinButton(item)}</td>
             <td className="py-2 px-2 font-medium">{item.hits?(j+1)+'. ':''}{m.name}{m.cancel?' *':''}</td>
             <td className="px-2 text-blue-800 font-medium">{j?'':commands(item.command)}</td>
-            <td className="px-2">{m.pellets?m.pellets+' x '+m.damage:m.chargeStep?m.damage+'+':m.ticks?m.ticks+' x '+m.drain:m.damage}</td>
+            <td className="px-2">{item.hits?item.damage[j]:m.pellets?m.pellets+' x '+m.damage:m.chargeStep?m.damage+'+':m.ticks?m.ticks+' x '+m.drain:m.damage}</td>
             <td className="px-2">{m.id==='throw'?'High / Unblockable':m.id==='pinkplus'?'Mixed':m.type}</td>
             <td className="px-2">{m.startup}{m.hold?'+':''}{m.gap?' (+'+m.gap+')':''}</td>
             <td className="px-2">{m.channel?'Hold':m.travel?'Up to '+m.active:m.active}</td><td className="px-2">{m.recovery}</td>
@@ -139,7 +139,7 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
           </tr>))}</tbody>
       </table>}
     </div>
-    {tab!==3 && <p className="text-xs mt-2 text-slate-500">{tab===2?'Per hit · Active includes cast only for projectiles · Travel adds advantage · + Hold':tab===1?'* Special cancel · (+) Extra gap before hit · KD Knockdown':'* Special cancel · KD Knockdown · First contact on level ground'}</p>}
+    {tab!==3 && <p className="text-xs mt-2 text-slate-500">{tab===2?'Per hit · Active includes cast only for projectiles · Travel adds advantage · + Hold':tab===1?'Scaled damage per hit on level ground. * Special cancel · (+) Extra gap before hit · KD Knockdown':'* Special cancel · KD Knockdown · First contact on level ground'}</p>}
     {tab===2 && <p className="text-xs mt-2 text-gray-700">{{
       black:'Hold the last button to charge. Release to fire the damage shown above your fighter.',
       yellow:'Hold the last button to delay Lightning tether or maintain Reflect. Release to end the hold.',

@@ -5,6 +5,21 @@ export const gravity = 1.2
 export const airLimit = 12
 export const comboLimit = 16
 export const uppercutLimit = 2
+export const comboPercent = hits => Math.max(10,100-12*(hits-1))
+
+// First-frame contact against a standing opponent. A delayed follow-up
+// after hitstun expires starts a fresh combo.
+function stringDamage(hits) {
+  let count=0, stun=0, grounded=true
+  return hits.map((m,i)=>{
+    if (!grounded) return 0
+    const delay=m.gap ? hits[i-1].active-1+m.gap : 0
+    count=stun>=m.startup+delay ? count+1 : 1
+    stun=m.hitstun-2*Math.max(0,count-3)
+    grounded=!m.knockdown
+    return Math.max(1,Math.floor(m.damage*comboPercent(count)/100))
+  })
+}
 export const airGravity = hits => gravity + (hits ? .19 + (hits-1)*.045 : 0)
 export const nextFallSpeed = (vy,hits) => Math.min(hits?9:Infinity,vy+airGravity(hits))
 
@@ -65,7 +80,7 @@ const normals = {
   B3: move('Wheel kick','wheel','High',9,16,4,16,9,-10,78,12,{launch:25}),
   B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
   D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
-  D1: move('Uppercut','upper','High',12,12,5,18,9,-16,61,12,{launch:25}),
+  D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
   D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
   D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
   J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
@@ -77,6 +92,10 @@ const normals = {
 // Follow-ups are separate moves. gap is extra recovery before the next link.
 // A strong hit confirm can replace a cancelable follow-up with a special.
 const links = {
+  break: move('Guard breaker','cross','Mid',11,12,3,23,6,-12,82,74,roll),
+  scissor: move('Scissor kick','wheel','Mid',10,11,3,19,6,-9,84,45,down),
+  cleave: move('Cleave','hammer','Overhead',10,14,4,21,5,-12,81,30,down),
+  clamp: move('Clinch','straight','Mid',9,10,3,19,5,-10,79,50,roll),
   burst: move('Flare burst','wheel','Mid',9,12,3,21,5,-10,83,95,roll),
   volley: move('Rose volley','wheel','Mid',7,10,3,17,4,-7,84,54,roll),
   drop: move('Sun drop','hammer','Overhead',6,13,3,18,4,-8,81,5,cancel),
@@ -127,6 +146,61 @@ const routes = {
   transparent: ['B2 1:body 2:crush','F1 4:sting 4:reap','1 3:body 2:rise','F3 1:body 4:sting','2 3:body 3:drive','B1 2:body 4:drive'],
   monochrome: ['F2 2:body 3:lift','3 1:body 4:reap','B2 4:sting 3:drive','1 1:tap 1:crush','2 1:shove','4 2:body 1:blast'],
   rainbow: ['1 3:body 3:cart','F3 4:sting 2:shove','B1 1:tap 3:flip','4 1:hook 3:arc','2 2:body 4:reap','2 2:body 2:smash','F1 3:body 4:thrust'],
+}
+
+// Directional starters and branching follow-ups use RGB's universal
+// crouching controls and the existing special-cancel and juggle rules.
+const bladeStrings=['1 1:tap 2:blast','1 2:body 2:cleave','2 1+3:clamp',
+  'F2 1:body 2:blast','B3 1:body 2:cleave','F4 4:drive']
+const extraRoutes={
+  blue:['1 2:body 4:scissor','B1 4:sting 3:scissor','2 1:tap 2:break',
+    'B2 1:body','F2 4:scissor','3 3:drive','B3 2:body 1:break'],
+  green:['1 2:body 4:scissor','B1 2:cleave','2 1:tap 2:break','F2 1:shove'],
+  black:['1 1:tap 2:blast','1 1:tap 3:scissor','2 1:tap 2:break','F2 2:body 1:tap 2:break'],
+  white:['1 2:body 1:hook','1 2:body 2:break','F1 3:scissor','2 1:tap 4:drive','F2 1:body 4:scissor'],
+  purple:['1 2:body D2:cleave','B1 3:body 1:break','B1 4:sting 2:cleave',
+    'F2 2:tap 2:body 2:break','3 2:body 1:tap 2:break'],
+  yellow:['1 1:tap','B1 4:sting','2 1:body','F4 2:drop','F3 2:slice 4:scissor'],
+  orange:['1 1:tap 1:break','1 1:tap 4:scissor','B2 2:body 2:cleave',
+    'F3 2:blast','B1 2:body 2:break','F2 1:body 2:tap 1:break'],
+  gray:['1 1:tap 1:break','2 4:body 1:blast','B2 2:cleave','F2 2:break','F3 2:cleave'],
+  brown:['B1 2:body 1+3:clamp','F1 1:tap 2:break','2 1:shove','3 2:body 1:break',
+    'B3 1:body 2+4:scissor','F3 2:blast'],
+  transparent:bladeStrings, monochrome:bladeStrings, rainbow:bladeStrings,
+}
+
+const bladeNormals={
+  F2:move('Twin edge','straight','Mid',6,13,3,16,5,-5,79,4,cancel),
+  B3:move('Hook step','lowKick','Low',5,12,3,14,4,-6,72,3,cancel),
+  F4:move('Driving heel','kick','Mid',6,14,3,16,5,-7,80,4,cancel),
+  B2:move('Downstroke','hammer','Overhead',8,20,4,21,5,-12,76,4,cancel),
+}
+const starters={
+  blue:{
+    B1:move('Cold reach','straight','High',6,12,3,15,4,-5,82,4,cancel),
+    F2:move('Ice axe','hammer','Overhead',7,19,3,21,5,-12,73,4,cancel),
+    B3:move('Frost bite','lowKick','Low',5,13,3,15,4,-6,72,3,cancel),
+    F4:move('Glacier step','kick','Mid',8,16,4,18,6,-6,85,14,cancel),
+  },
+  green:{B1:move('Vine lash','straight','Mid',6,12,3,15,5,-4,85,4,cancel),
+    F2:move('Canopy','hammer','Overhead',8,21,3,19,5,-10,82,4,cancel)},
+  black:{F2:move('Shadow cross','cross','Mid',6,11,3,15,5,-5,76,3,cancel),
+    B3:move('Night sweep','lowKick','Low',6,11,3,14,5,-5,72,6,cancel)},
+  white:{F1:move('Quick palm','straight','Mid',5,10,3,13,4,-3,72,3,cancel),
+    F4:move('Halo kick','kick','Mid',7,14,3,16,4,-6,80,12,cancel)},
+  purple:{B1:move('Royal reach','backhand','Mid',5,12,3,15,4,-4,78,3,cancel),
+    B2:move('Fan cross','cross','Mid',7,15,3,17,5,-6,82,4,cancel)},
+  orange:{B2:move('Stock strike','hammer','Overhead',7,18,3,18,5,-10,75,3,cancel),
+    F4:move('Outlaw kick','kick','Overhead',10,22,4,24,6,-14,89,26,roll)},
+  gray:{F2:move('Granite fist','cross','Mid',7,12,3,16,5,-5,76,4,cancel),
+    F3:move('Stone knee','knee','Mid',7,13,3,16,5,-5,73,4,cancel)},
+  brown:{
+    B1:move('Static palm','straight','Mid',5,11,3,15,5,-5,76,3,cancel),
+    B2:move('Thunderclap','hammer','Overhead',9,19,4,21,5,-12,75,20,down),
+    B3:move('Ground wire','lowKick','Low',5,12,3,15,4,-5,75,3,cancel),
+    F3:move('Surge knee','knee','Mid',6,11,3,15,5,-4,72,3,cancel),
+  },
+  transparent:bladeNormals, monochrome:bladeNormals, rainbow:bladeNormals,
 }
 
 function special(command, id, name, type, damage, startup, active, recovery, cooldown, options = {}) {
@@ -216,8 +290,8 @@ const specials = {
 export const roster = Object.keys(routes)
 export const books = Object.fromEntries(roster.map(color => {
   const strength = color === 'rainbow' ? 2 : color === 'monochrome' ? 1.5 : 1
-  const scale = (m,command) => ({...m, command, range:m.range+10, damage:Math.floor(m.damage*strength)})
-  const base = Object.fromEntries(Object.entries(normals).map(([k,m]) => [k,scale(m,k)]))
+  const scale = (m,command) => ({...m, command, range:m.range+10, damage:command==='D1'?m.damage:Math.floor(m.damage*strength)})
+  const base = Object.fromEntries(Object.entries({...normals,...starters[color]}).map(([k,m]) => [k,scale(m,k)]))
   if (color==='pink') {
     base.F4=scale(move('Pulse kick','kick','Mid',4,9,3,14,5,-5,72,3,cancel),'F4')
     base.B1=scale(move('Reverse palm','backhand','Mid',4,10,3,14,5,-3,65,3,cancel),'B1')
@@ -248,13 +322,13 @@ export const books = Object.fromEntries(roster.map(color => {
     }
     for (const [key,m] of Object.entries(kit)) base[key]=scale(m,key)
   }
-  const strings = routes[color].map(route => {
+  const strings = routes[color].concat(extraRoutes[color] || []).map(route => {
     const [first,...rest] = route.split(' ')
     const hits = [base[first], ...rest.map(part => {
       const [key,link] = part.split(':')
       return scale(links[link],key)
     })]
-    return { name:hits.at(-1).name, command:hits.map(m => m.command).join(' '), hits }
+    return { damage:stringDamage(hits), name:hits.at(-1).name, command:hits.map(m => m.command).join(' '), hits }
   })
   const throwDamage=color==='rainbow'?17:color==='monochrome'?13:9
   const grab=move('Forward throw','grab','Unblockable',throwDamage,10,3,35,0,-15,49,0,

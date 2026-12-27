@@ -99,7 +99,7 @@ test('late confirmation cancels jab into dash and an air follow-up scales',()=>{
   run(g,26)
   assert.equal(q.juggle,2)
   assert.equal(p.counter.hits,3)
-  assert.equal(q.health,85)
+  assert.equal(q.health,87)
   assert.ok(!q.action && !q.blocking)
   run(g,130)
   assert.ok(q.grounded && !q.down && !q.combo && !p.counter)

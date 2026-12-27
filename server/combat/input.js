@@ -33,9 +33,11 @@ export function sample(p, keys, tick) {
     const upKick = p.color==='pink' && p.grounded && keys.jump && digit==='3' &&
       (p.action?.path[0]==='F4' || b.attacks[0]?.key==='F4')
     if (upKick) b.jump=0
-    const dual=p.color==='yellow' && keys.attack2 && keys.attack4 &&
-      (p.action?.path[0]==='2' || b.attacks[0]?.key==='2')
-    const key = dual ? '2+4' : (upKick ? 'U' : p.grounded ? dir : 'J') + digit
+    const opener=p.action?.path[0] || b.attacks[0]?.key
+    const chord=keys.attack2 && keys.attack4?'2+4':keys.attack1 && keys.attack3?'1+3':null
+    const dual=chord && books[p.color].strings.some(r=>r.hits[0].command===opener &&
+      r.hits.some(m=>m.command===chord))
+    const key = dual ? chord : (upKick ? 'U' : p.grounded ? dir : 'J') + digit
     if (special) b.attacks = []
     if (b.attacks.length < 4) b.attacks.push({key, special, tick})
     b.directions = []
