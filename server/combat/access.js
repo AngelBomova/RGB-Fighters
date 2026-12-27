@@ -27,3 +27,9 @@ export function selectionColors(username, ownSlot=true) {
   const forced = ownSlot && forcedColor(username)
   return forced ? [forced] : [...regular]
 }
+
+export function selectScreenColors(username, ownSlot=true) {
+  const colors = selectionColors(username, ownSlot)
+  if (colors.length === 1) return colors
+  return ['red', 'green', 'blue', ...colors.slice(3)]
+}

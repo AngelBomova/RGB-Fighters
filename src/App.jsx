@@ -1,4 +1,4 @@
-import { selectionColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
+import { selectScreenColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
 import { createMatch, teamLadderOpponents } from '../server/combat/match.js';
 import { drawChampion } from './render';
@@ -882,7 +882,7 @@ const toggleFullscreen = async () => {
   const randStage = () => randPick(["default", "recursion", "sky", "hourglass", "bottom"]);
   const FIGHTER_COLORS = ["red", "blue", "green", "black", "white", "purple", "yellow", "orange", "gray"];
   const SECRET_FIGHTER_COLORS = ["brown", "pink"];
-  const playerColors = selectionColors(user?.username);
+  const playerColors = selectScreenColors(user?.username);
   const offlineColor = getLockedSecretColor(user?.username) || p1Color;
   const LADDER_POOL_COLORS = [...FIGHTER_COLORS, ...SECRET_FIGHTER_COLORS];
   const RAINBOW_COLORS = ["#ef4444", "#f97316", "#facc15", "#22c55e", "#3b82f6", "#a855f7", "#f8fafc"];
@@ -2615,7 +2615,7 @@ const toggleFullscreen = async () => {
           <p className="text-xl font-light text-gray-500 mb-10">{subtitle}</p>
 
           <div className="grid grid-cols-4 gap-6">
-            {selectionColors(user?.username, false).map((c) => {
+            {selectScreenColors(user?.username, false).map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard
@@ -2659,7 +2659,7 @@ const toggleFullscreen = async () => {
           <p className="text-xl font-light text-gray-500 mb-10">Pick the AI Fighter 2</p>
 
           <div className="grid grid-cols-4 gap-6">
-            {selectionColors(user?.username, false).map((c) => {
+            {selectScreenColors(user?.username, false).map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard
@@ -2702,7 +2702,7 @@ const toggleFullscreen = async () => {
           <p className="text-xl font-light text-gray-500 mb-10">{mode === "offline" ? "Offline 1v1 — Pick P2 Fighter" : "2v2 — Pick P2 Fighter"}</p>
 
           <div className="grid grid-cols-4 gap-6">
-            {selectionColors(user?.username, false).map((c) => {
+            {selectScreenColors(user?.username, false).map((c) => {
               const locked = !canUseColor(c);
               return (
               <ColorCard

@@ -1,6 +1,6 @@
 import { invitations, inviteType } from './teamModes'
 import { useState } from 'react'
-import { selectionColors } from '../../server/combat/access.js'
+import { selectScreenColors } from '../../server/combat/access.js'
 
 const formats={single:'Single Player',offline:'Offline',ladder:'Ladder',online:'Online',versus:'Private'}
 const colors={red:'#dc2626',blue:'#2563eb',green:'#16a34a',black:'#111827',white:'#fff',purple:'#9333ea',
@@ -20,8 +20,8 @@ const list=names=>Object.fromEntries(names.map(c=>[c,c[0].toUpperCase()+c.slice(
 export default function Teams({initial,invite,username,teamRecord,canUse,stages,onInvite,onPlay,onExit,onLogin}) {
   const [format,setFormat]=useState(initial)
   const [kind,setKind]=useState(initial==='single'?'cpu':initial==='offline'?'rival':'local')
-  const ownChoices=selectionColors(username).filter(canUse)
-  const choices=selectionColors(username,false).filter(canUse)
+  const ownChoices=selectScreenColors(username).filter(canUse)
+  const choices=selectScreenColors(username,false).filter(canUse)
   const [picks,setSetup]=useState({color:ownChoices[0],partner:'blue',
     first:'green',second:'yellow',difficulty:'medium',stage:'default'})
   // Keep the submitted colors in sync with the selectors if access changes.
