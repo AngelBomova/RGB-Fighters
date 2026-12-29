@@ -10,6 +10,8 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import 'dotenv/config';
 import pool, { initializeDatabase } from './db.js';
+import ownerRoutes from './routes/owner.js';
+import {record,pruneLogs} from './activity.js';
 import authRoutes from './routes/auth.js';
 import leaderboardRoutes from './routes/leaderboard.js';
 import achievementsRoutes, { unlockAchievement, unlockedFighter, equipped } from './routes/achievements.js';
@@ -38,6 +40,15 @@ const io = new Server(httpServer, {
 });
 
 app.use(cors());
+app.use((req,res,next)=>{
+  res.once('finish',()=>{
+    if (res.statusCode>=500) {
+      const route=req.route?.path || 'request'
+      record('Server error',req.username || '',req.method+' '+route+' ('+res.statusCode+')')
+    }
+  })
+  next()
+});
 app.post('/api/shop/webhook',express.raw({type:'application/json'}),stripeWebhook);
 app.use(express.json());
 app.use('/api/shop',checkout);
@@ -47,6 +58,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/owner',ownerRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/achievements', achievementsRoutes);
 app.use('/api/friends', friendsRoutes);
@@ -58,7 +70,9 @@ app.post('/api/match/leave', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Missing token or matchId' });
     }
 
-    const decoded = verifySocketToken(token);
+    let decoded;
+    try { decoded = await verifySocketToken(token); }
+    catch { return res.status(401).json({error:'Invalid or expired session'}); }
     const match = activeMatches.get(matchId);
     if (!match) {
       return res.json({ ok: true, ended: false });
@@ -85,7 +99,14 @@ const teamMatchmakingQueue = [];
 const activeMatches = new Map();
 const socketUserMap = new Map();
 const matchForUser = new Map();
+function logMatch(event,match,detail='') {
+  const players=match.players || [match.p1,match.p2]
+  const names=players.map(p=>p.username || 'CPU').join(' / ')
+  const mode=match.format || match.mode || '1v1'
+  record(event,names,(match.private?'Private ':'')+mode+' '+detail)
+}
 function trackMatch(matchId, match) {
+  logMatch('Match created',match)
   activeMatches.set(matchId, match);
   for (const player of match.players || [match.p1,match.p2]) {
     if (player.userId && !player.bot) matchForUser.set(player.userId,matchId);
@@ -102,9 +123,9 @@ function removeMatch(matchId) {
 }
 
 const social = io.of('/friends');
-social.use((socket,next) => {
+social.use(async (socket,next) => {
   try {
-    socket.data.userId = verifySocketToken(socket.handshake.auth?.token).id;
+    socket.data.userId = (await verifySocketToken(socket.handshake.auth?.token)).id;
     next();
   } catch {
     next(new Error('Sign in to use Friends List'));
@@ -112,6 +133,17 @@ social.use((socket,next) => {
 });
 social.on('connection',socket => socket.join('user:'+socket.data.userId));
 app.locals.friendsChanged = (a,b) => social.to('user:'+a).to('user:'+b).emit('friends:changed');
+
+app.locals.liveStats=()=>{
+  const ids=new Set()
+  for (const s of io.sockets.sockets.values()) ids.add(s.userId)
+  for (const s of social.sockets.values()) ids.add(s.data.userId)
+  return {ids,matches:activeMatches.size}
+}
+app.locals.disconnectUser=id=>{
+  for (const s of io.sockets.sockets.values()) if (s.userId===id) s.disconnect(true)
+  social.in('user:'+id).disconnectSockets(true)
+}
 
 const privateInviteSessions = new Map();
 const privateByUser = new Map();
@@ -277,6 +309,8 @@ async function forfeitMatch(matchId, leavingSocketId) {
   }
   // A disconnect during the cinematic cannot reverse a clinched result.
   if (match.arena?.game.rounds.includes(2)) return true;
+  const leaving=(match.players || [match.p1,match.p2]).find(p=>p.socketId===leavingSocketId)
+  if (leaving) record('Forfeit',leaving.username,match.format || match.mode)
 
   if (match.mode === '2v2') {
     const leavingPlayer = match.players?.find((player) => player.socketId === leavingSocketId);
@@ -319,6 +353,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
   if (!match) return false;
   if (match.resultRecorded) return true;
   match.resultRecorded = true;
+  logMatch('Match ended',match,p1Rounds+' - '+p2Rounds+' '+winnerTeamText);
   match.arena?.stop();
 
   try {
@@ -464,25 +499,20 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
   }
 
 
-io.on('connection', (socket) => {
-  // Verify socket auth token on connection
+io.use(async(socket,next)=>{
   try {
-    const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(' ')[1];
-    if (!token) {
-      socket.emit('match:error', { error: 'No auth token' });
-      socket.disconnect(true);
-      return;
-    }
-    const decoded = verifySocketToken(token);
-    socket.userId = decoded.id;
-    socket.username = decoded.username;
-  } catch (err) {
-    console.log('Socket auth failed for', socket.id, err.message);
-    socket.emit('match:error', { error: 'Invalid token' });
-    socket.disconnect(true);
-    return;
+    const token=socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(' ')[1]
+    const decoded=await verifySocketToken(token)
+    socket.userId=decoded.id
+    socket.username=decoded.username
+    next()
+  } catch {
+    next(new Error('Invalid or expired session'))
   }
+})
 
+io.on('connection', (socket) => {
+  record('Connected',socket.username)
   console.log(`Player connected: ${socket.id} (${socket.username})`);
 
   const getOpponentStats = async (oppId, fallbackUsername = 'Player') => {
@@ -874,6 +904,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     leavePrivate();
     leaveMatch();
+    record('Disconnected',socket.username);
     console.log(`Player disconnected: ${socket.id}`);
     const queueIndex = matchmakingQueue.findIndex((p) => p.socketId === socket.id);
     if (queueIndex !== -1) {
@@ -889,6 +920,9 @@ async function start() {
   try {
     await initializeDatabase();
     await initializeTruth();
+    await pruneLogs();
+    setInterval(pruneLogs,3600000).unref();
+    record('Server started');
     console.log('Database ready');
 
     httpServer.listen(PORT, () => {

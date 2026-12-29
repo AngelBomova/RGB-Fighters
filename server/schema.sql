@@ -103,3 +103,25 @@ CREATE INDEX IF NOT EXISTS idx_requests_incoming ON friend_requests(to_user_id, 
 CREATE INDEX IF NOT EXISTS idx_invites_from ON game_invites(from_user_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_invites_to ON game_invites(to_user_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_invites_pair ON game_invites(from_user_id, to_user_id, invite_type, id);
+
+CREATE TABLE IF NOT EXISTS owner_access (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  password_hash TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_moderation (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  revoked_ms BIGINT NOT NULL,
+  banned_until BIGINT NOT NULL,
+  reason TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS activity_log (
+  id SERIAL PRIMARY KEY,
+  time_ms BIGINT NOT NULL,
+  event TEXT NOT NULL,
+  username TEXT NOT NULL,
+  detail TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS log_time ON activity_log(time_ms);
+CREATE INDEX IF NOT EXISTS log_event ON activity_log(event,id);

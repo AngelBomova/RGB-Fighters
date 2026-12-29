@@ -14,6 +14,17 @@ async function request(path, opts = {}) {
   return data;
 }
 
+export async function ownerRequest(token,key,path,body) {
+  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'}
+  if (key) headers['X-Owner-Session']=key
+  const response=await fetch(API_URL+'/api/owner/'+path,{
+    headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,cache:'no-store'
+  })
+  const data=await response.json().catch(()=>({}))
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Panel access denied'),{status:response.status})
+  return data
+}
+
 export function shopRequest(token,path,body) {
   return request('/api/shop/'+path,{
     method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},

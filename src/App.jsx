@@ -12,6 +12,7 @@ import api, { shopRequest } from "./api";
 import Teams from './online/Teams';
 import Friends, { FriendsBadge } from "./online/Friends";
 import Login from "./online/Login";
+import OwnerPanel from './OwnerPanel';
 import Leaderboard from "./online/Leaderboard";
 import { createSocket } from "./socket";
 
@@ -2382,6 +2383,9 @@ const toggleFullscreen = async () => {
       }}/>});
   }
 
+  if (mode === "owner" && user?.username==="Server Owner" && token)
+    return Layout({children:<OwnerPanel token={token} onExit={goHome}/>});
+
   if (mode === "customize") return Layout({children:
     <Customize shopEnabled={wardrobe.token===token && wardrobe.shopEnabled} username={user?.username} token={token} achievements={achievements} outfits={outfits}
       onSave={(color,outfit)=>setWardrobe({...wardrobe,token,outfits:{...outfits,[color]:outfit}})} onExit={goHome}/>
@@ -2409,6 +2413,7 @@ const toggleFullscreen = async () => {
               { key: "friends", title: "Friends List" },
               { key: "leaderboard", title: "Leaderboard" },
               { key: "customize", title: "Customize" },
+              ...(user?.username==="Server Owner" && token ? [{key:"owner",title:"Owner Panel"}] : []),
               { key: "achievements", title: "Achievements", desc: "Collect them all" },
             ].map((m) => {
               const disabled = false;

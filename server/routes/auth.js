@@ -5,6 +5,8 @@ import { signToken, verifyToken, verifySocketToken } from '../middleware/auth.js
 import { isAllowedUsername, normalizeUsername, MAX_USERNAME_LENGTH } from '../usernameRules.js';
 import { ensureSpecialWins, withSpecialWins } from '../specialWins.js';
 
+import { banned, owner, record } from '../activity.js';
+
 const router = express.Router();
 
 router.post('/register', async (req, res) => {
@@ -24,6 +26,9 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'Username can only use letters, numbers, spaces, underscores, and hyphens' });
     }
 
+    if (cleanUsername.toLowerCase()===owner.toLowerCase())
+      return res.status(400).json({error:'Username unavailable'});
+
     const existingUser = await pool.query(
       'SELECT id FROM users WHERE username = $1',
       [cleanUsername]
@@ -41,6 +46,7 @@ router.post('/register', async (req, res) => {
       [emailPlaceholder, cleanUsername, hash]
     );
 
+    record('Registration',cleanUsername);
     await ensureSpecialWins(pool, cleanUsername);
     const user = withSpecialWins(result.rows[0]);
     const token = signToken(user.id, user.username);
@@ -71,7 +77,7 @@ router.post('/login', async (req, res) => {
     }
 
     const result = await pool.query(
-      'SELECT id, username, password_hash, elo, wins, losses FROM users WHERE username = $1',
+      'SELECT u.id, u.username, u.password_hash, u.elo, u.wins, u.losses, m.banned_until FROM users u LEFT JOIN account_moderation m ON m.user_id=u.id WHERE u.username = $1',
       [cleanUsername]
     );
 
@@ -83,9 +89,15 @@ router.post('/login', async (req, res) => {
     const valid = await bcryptjs.compare(password, rawUser.password_hash);
 
     if (!valid) {
+      record('Login failed',rawUser.username);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    if (banned(rawUser.banned_until)) {
+      record('Banned login',rawUser.username);
+      return res.status(403).json({error:'This account is banned.'});
+    }
+    record('Login',rawUser.username);
     await ensureSpecialWins(pool, rawUser.username);
     const user = withSpecialWins(rawUser);
     const token = signToken(user.id, user.username);
@@ -130,7 +142,7 @@ router.post('/reset-password', async (req, res) => {
     const bodyToken = req.body?.token;
     let decoded;
     try {
-      decoded = verifySocketToken(headerToken || bodyToken);
+      decoded = await verifySocketToken(headerToken || bodyToken);
     } catch {
       return res.status(401).json({ error: 'Invalid or expired login. Please log in again.' });
     }
@@ -159,6 +171,7 @@ router.post('/reset-password', async (req, res) => {
     const hash = await bcryptjs.hash(newPassword, 10);
     await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, user.id]);
 
+    record('Password changed',user.username);
     res.json({ ok: true });
   } catch (err) {
     console.error('Password reset error:', err);

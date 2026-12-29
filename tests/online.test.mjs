@@ -3,16 +3,27 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { io } from 'socket.io-client'
+import {ownerFixture} from './ownerFixture.mjs'
+import {io} from 'socket.io-client'
 import { setTimeout as delay } from 'node:timers/promises'
 
 test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {timeout:210000}, async t=>{
+  const ownerPassword=randomUUID()
+  const {file,cleanup}=await ownerFixture(ownerPassword)
   const port=32000+Math.floor(Math.random()*10000)
   const base='http://127.0.0.1:'+port
   const server=spawn(process.execPath,['server/index.js'],{windowsHide:true,env:{...process.env,PORT:port,
-    NODE_ENV:'test',USE_SQLITE:'1',SQLITE_DB_FILE:':memory:',JWT_SECRET:randomUUID()}})
+    NODE_ENV:'test',USE_SQLITE:'1',SQLITE_DB_FILE:file,JWT_SECRET:randomUUID()}})
   const sockets=[]
-  t.after(()=>{for (const s of sockets) s.disconnect();server.kill()})
+  t.after(async()=>{
+    for(const socket of sockets) socket.disconnect()
+    if (server.exitCode===null && !server.signalCode) {
+      const closed=once(server,'close')
+      server.kill()
+      await closed
+    }
+    await cleanup()
+  })
   let log=''
   server.stdout.on('data',d=>log+=d)
   server.stderr.on('data',d=>log+=d)
@@ -127,7 +138,9 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
   ]) {
     const clients=[]
     for (const [username,character] of pair) {
-      const data=await (await post('auth/register',{username,password:randomUUID()})).json()
+      const data=await (username==='Server Owner'
+        ? await post('auth/login',{username,password:ownerPassword})
+        : await post('auth/register',{username,password:randomUUID()})).json()
       assert.ok(data.token,username)
       const headers={Authorization:'Bearer '+data.token,'Content-Type':'application/json'}
       const outfit={Hats:'crown',Shirts:'hoodie',Pants:'shorts',Shoes:'sneakers'}
