@@ -1,7 +1,7 @@
 import { drawPractice } from './practice.js'
 import { renderFatal, drawScattergun } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
-import { active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
+import { fatalHold, active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
 import { drawProjectile } from './projectiles.js'
 
 function line(ctx,points,color,width) {
@@ -368,6 +368,19 @@ function hud(ctx,g,p,index) {
     ctx.fillStyle=i<p.breakers?'#2284fa':'#fff'
     ctx.fill();ctx.strokeStyle=i<p.breakers?'#144c9a':'#94a3b8';ctx.lineWidth=1.2;ctx.stroke()
   }
+  if (g.phase==='checkmate' && p.team===g.winner && p.health>0 && !p.owner) {
+    const holding=p.fatalHold>0
+    const n=holding?Math.floor(5*p.fatalHold/fatalHold):p.ducks?.length || 0
+    if (holding || p.stageReady || n) {
+      ctx.font='bold 10px Arial'
+      ctx.fillStyle='#0f172a'
+      ctx.fillText(holding?'HOLD':p.stageReady?'STAGE':'MERCY',x+58,y+55)
+      for (let i=0;i<5;i++) {
+        ctx.fillStyle=i<n?(p.stageReady?'#d97706':'#2563eb'):'#cbd5e1'
+        ctx.fillRect(x+104+i*13,y+48,10,7)
+      }
+    }
+  }
   if (!index) for (let i=0;i<2;i++) circle(ctx,x+206-i*14,y+51,4.4,i<g.rounds[p.team-1]?'#eab308':'#bcc6d4')
   if (p.counter) {
     ctx.save()
@@ -408,7 +421,7 @@ export function render(canvas,g,terrain,image,training) {
   ctx.beginPath();ctx.rect(0,0,900,500);ctx.clip()
   ctx.save()
   if (g.fatal) {
-    renderFatal(ctx,g,fighter,paint)
+    renderFatal(ctx,g,fighter,paint,image)
     ctx.restore()
     ctx.restore()
     return

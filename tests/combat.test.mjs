@@ -754,7 +754,8 @@ test('Second Chance counts releases, restores the score and is spent per slot',(
   q.health=0
   step(g)
   for (let i=0;i<5;i++) tap('p1')
-  assert.equal(g.phase,'checkmate')
+  assert.equal(g.phase,'fatal')
+  assert.equal(g.fatal.stage,'default')
   // In the reverse situation P2 can spend their own chance.
   g.rounds=[1,1]
   newRound(g)
@@ -920,4 +921,73 @@ test('Brown counts five distinct Hard clears and Pink only counts online wins',(
   assert.equal(fighterUnlocked('Player','pink',five,49),false)
   assert.equal(fighterUnlocked('Player','pink',[],50),true)
   for (const color of ['brown','pink']) assert.ok(fighterUnlocked('Angel',color,[],0))
+})
+
+function fiveDucks(g,id,block=false) {
+  for (let i=0;i<5;i++) step(g,{[id]:[{duck:true,block},{}]})
+}
+
+test('stage finish requires a fresh five taps after Mercy and a second KO, on either side',()=>{
+  for (const stage in stages) for (const side of [0,1]) {
+    const {g}=duel('red',45,stage)
+    const p=g.fighters[side],q=g.fighters[1-side]
+    g.rounds[side]=1
+    g.time=3
+    q.health=0
+    step(g)
+    fiveDucks(g,p.id,true)
+    assert.equal(p.ducks.length,0)
+    fiveDucks(g,p.id)
+    assert.equal(g.phase,'fight')
+    assert.equal(g.time,600)
+    assert.equal(q.health,1)
+    assert.equal(p.ducks.length,0)
+    step(g,{[p.id]:{attack1:true}})
+    advance(g,12)
+    assert.equal(g.phase,'checkmate')
+    assert.ok(p.stageReady)
+    step(g,{[p.id]:[{duck:true},{}]})
+    advance(g,121)
+    assert.equal(p.ducks.length,0)
+    fiveDucks(g,p.id)
+    assert.equal(g.phase,'fatal')
+    assert.deepEqual(JSON.parse(JSON.stringify(snapshot(g))).fatal,{stage,actor:p.id,target:q.id,color:p.color})
+    advance(g,444)
+    assert.equal(g.phase,'over')
+    assert.equal(g.winner,p.team)
+    assert.equal(g.rounds[side],2)
+  }
+})
+
+test('Mercy into stage finish works in the practice drill and loops back',()=>{
+  const g=createMatch({stage:'bottom',practiceDummy:true,humans:[{slot:'p1',team:1,color:'yellow'}],
+    ai:[{slot:'p2',team:2,color:'green',dummy:true}]})
+  practiceFatal(g)
+  fiveDucks(g,'p1')
+  step(g,{p1:{attack1:true}})
+  advance(g,18)
+  fiveDucks(g,'p1')
+  assert.equal(g.fatal?.stage,'bottom')
+  advance(g,444)
+  assert.ok(g.drill && g.phase==='checkmate' && !g.fighters[0].usedChance)
+})
+
+test('2v2 stage finish belongs to the player who gave Mercy, after both opponents fall',()=>{
+  const humans=roster.slice(0,4).map((color,i)=>({color,slot:'f'+i,team:i<2?1:2}))
+  const g=createMatch({stage:'sky',humans,ai:[]})
+  g.phase='fight'
+  g.rounds=[0,1]
+  const [a,b,c,d]=g.fighters
+  a.health=b.health=0
+  step(g)
+  fiveDucks(g,d.id)
+  a.health=0
+  step(g)
+  assert.equal(g.phase,'fight')
+  b.health=0
+  step(g)
+  assert.ok(!c.stageReady && d.stageReady)
+  fiveDucks(g,d.id)
+  assert.equal(g.fatal.stage,'sky')
+  assert.equal(g.fatal.actor,d.id)
 })

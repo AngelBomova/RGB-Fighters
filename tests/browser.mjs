@@ -386,10 +386,39 @@ try {
         step(game)
       }
     }
-    return sheet.toDataURL()
+    const rosterSheet=sheet.toDataURL()
+    sheet.height=5*135
+    for(const [row,stage] of ['default','recursion','sky','hourglass','bottom'].entries()) {
+      const game=createMatch({stage,practiceDummy:true,humans:[{slot:'p1',team:1,color:'rainbow'}],
+        ai:[{slot:'p2',team:2,color:'red',dummy:true}]})
+      practiceFatal(game)
+      const taps=()=>{for(let i=0;i<5;i++) step(game,{p1:[{duck:true},{}]})}
+      taps()
+      step(game,{p1:{attack1:true}})
+      for(let i=0;i<15;i++) step(game)
+      taps()
+      if(game.fatal?.stage!==stage) throw Error('Missing stage finish '+stage)
+      let col=0
+      for(let i=0;i<350;i++) {
+        if([60,128,160,188,231].includes(i)) {
+          render(canvas,JSON.parse(JSON.stringify(snapshot(game))),game.platforms,{},null)
+          ctx.drawImage(canvas,240*col++,135*row,240,135)
+        }
+        step(game)
+      }
+      render(canvas,snapshot(game),game.platforms,{},null)
+    }
+    window.testSheets=[rosterSheet,sheet.toDataURL()].map(url=>url.split(',')[1])
+    return window.testSheets.map(data=>data.length)
   })()`})
   assert.ok(gallery.result.value,gallery.exceptionDetails?.exception?.description)
-  writeFileSync(join(root,'gallery.png'),Buffer.from(gallery.result.value.split(',')[1],'base64'))
+  // Keep each DevTools reply small even on high-DPI screens.
+  for(const [index,name] of ['gallery.png','stages.png'].entries()) {
+    let data=''
+    for(let i=0;i<gallery.result.value[index];i+=256000)
+      data+=await run('window.testSheets['+index+'].slice('+i+','+(i+256000)+')')
+    writeFileSync(join(root,name),Buffer.from(data,'base64'))
+  }
   assert.deepEqual(errors,[])
   console.log('Passed. Screenshots in',root)
   await call('Browser.close')

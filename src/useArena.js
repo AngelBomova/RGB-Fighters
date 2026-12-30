@@ -59,11 +59,15 @@ export function useArena(enabled,config,restart,refs,events) {
       }
       request=requestAnimationFrame(loop)
     }
+    // A keyup outside the tab would otherwise leave movement or block held.
+    const release=()=>{keysPressed.current={};capture()}
+    window.addEventListener('blur',release)
     window.addEventListener('keydown',keyboard)
     window.addEventListener('keyup',keyboard)
     request=requestAnimationFrame(loop)
     return ()=>{
       cancelAnimationFrame(request)
+      window.removeEventListener('blur',release)
       window.removeEventListener('keydown',keyboard)
       window.removeEventListener('keyup',keyboard)
       practiceRefreshRef.current=inputRef.current=null

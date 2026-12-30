@@ -195,7 +195,13 @@ function finish(g) {
 }
 
 function judge(g) {
-  if (g.config.practiceDummy) return
+  if (g.config.practiceDummy) {
+    if (g.drill && !g.fighters.some(p=>p.team===2 && p.health>0)) {
+      g.winner=1
+      checkmate(g)
+    }
+    return
+  }
   const hp=[1,2].map(team=>g.fighters.reduce((sum,p)=>sum+(p.team===team && !p.owner?Math.max(0,p.health):0),0))
   if (hp[0] && hp[1] && g.time>0) return
   g.winner=hp[0]===hp[1]?0:hp[0]>hp[1]?1:2
@@ -226,11 +232,13 @@ function checkmate(g) {
   g.stop=0
   g.shots=[]
   g.fighters=g.fighters.filter(p=>!p.owner)
+  const knockout=!g.fighters.some(f=>f.team!==g.winner && f.health>0)
   const loser=g.fighters.filter(p=>p.team!==g.winner).sort((a,b)=>(a.defeat || 0)-(b.defeat || 0))[0]
   for (const p of g.fighters) {
     interrupt(p)
     if (p.form) { p.form=0; p.color='brown'; p.hex=p.originalHex }
     p.ducks=[]
+    p.stageReady=!!p.gaveMercy && p.team===g.winner && p.health>0 && knockout
     p.fatalHold=0
     p.status={}
     p.flakes=[]
@@ -249,20 +257,33 @@ function checkmate(g) {
   planFinish(g,loser)
 }
 
+function startFatal(g,p,q,options) {
+  g.phase='fatal'
+  g.fatal={actor:p.id,target:q.id,color:p.color,...options}
+  g.remaining=fatalDuration
+  g.shots=[]
+  g.effects=[]
+  g.stop=0
+  g.sounds.push('fatal_error')
+}
+
 function checkFinish(g,playing) {
   const q=g.fighters.find(f=>f.dizzy)
   if (!q.health) { finish(g); return }
   let holding=false
   for (const p of playing) {
     if (p.owner) continue
+    p.ducks=p.ducks.filter(t=>g.tick-t<=120)
+    if (p.stageReady && p.ducks.length>=5)
+      return startFatal(g,p,q,{stage:g.config.stage || 'default'})
     if (!p.usedChance && p.ducks.length>=5) {
+      p.gaveMercy=true
       p.usedChance=true
       const winningTeam=g.winner
       if (!g.drill) g.rounds[winningTeam-1]--
       g.winner=null
       g.phase='fight'
-      g.drill=false
-      if (g.time<=0) g.time=600
+      g.time=Math.max(g.time,600)
       g.secondChance=60
       g.effects=[]
       g.shots=[]
@@ -272,6 +293,8 @@ function checkFinish(g,playing) {
         f.ai=null
         f.summoned=false
         f.fatalHold=0
+        f.ducks=[]
+        f.stageReady=false
         f.tether=f.marker=null
       }
       for (const f of g.fighters) if (f.team!==winningTeam) {
@@ -287,15 +310,7 @@ function checkFinish(g,playing) {
     p.fatalHold=close && p.blocking && p.buffer.held.block && (!alternate || p.secondFatal) ? p.fatalHold+1 : 0
     if (p.fatalHold) holding=true
     if (p.fatalHold<fatalHold) continue
-    g.phase='fatal'
-    g.fatal={actor:p.id,target:q.id,color:p.color}
-    if (alternate) g.fatal.variant=2
-    g.remaining=fatalDuration
-    g.shots=[]
-    g.effects=[]
-    g.stop=0
-    g.sounds.push('fatal_error')
-    return
+    return startFatal(g,p,q,alternate?{variant:2}:{})
   }
   if (!g.drill && --g.remaining<=0 && (!holding || g.remaining<=-fatalHold)) finish(g)
 }
@@ -308,8 +323,8 @@ function trainingKeys(g,p) {
 }
 
 function sampleFighter(g,p,keys) {
-  if (g.phase==='checkmate' && !p.usedChance && keys.duck && !p.buffer.held.duck && p.grounded && !p.action) {
-    p.ducks=p.ducks.filter(t=>g.tick-t<=120)
+  if (g.phase==='checkmate' && (!p.usedChance || p.stageReady) && keys.duck &&
+      !keys.block && !p.buffer.held.duck && p.grounded && !p.action) {
     p.ducks.push(g.tick)
   }
   sample(p,keys,g.clock)

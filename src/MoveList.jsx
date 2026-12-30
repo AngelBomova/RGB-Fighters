@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { books } from '../server/combat/moves.js'
+import { books, stageFinishers } from '../server/combat/moves.js'
 import { commandText, label } from './bindings.js'
 
 const tabs=['Normals','Strings','Special Moves','Finishing Moves']
@@ -23,7 +23,7 @@ function advantage(m,block) {
   return signed(block?m.block:m.hit)
 }
 
-export default function MoveList({players,device,bindings,pins,setPins,training,onTrain,selectedSlot,onSelect}) {
+export default function MoveList({stage='default',players,device,bindings,pins,setPins,training,onTrain,selectedSlot,onSelect}) {
   const index=Math.max(0,players.findIndex(f=>f.id===selectedSlot))
   const [tab,setTab]=useState(0)
   const panel=useRef(null)
@@ -114,7 +114,12 @@ export default function MoveList({players,device,bindings,pins,setPins,training,
           for {rows[1].hold/60} seconds.</p>
         <h3 className="text-2xl font-bold mt-6 mb-2 text-sky-300">Second Chance</h3>
         <p>During Checkmate, tap Duck <kbd>{label(binds.duck,device)}</kbd> five times in two seconds.
-          Each opposing fighter returns with 1 HP and the clock resumes. Once per player per match.</p>
+          Each opposing fighter returns with 1 HP and at least 10 seconds on the clock. Once per player per match.</p>
+        <p className="text-xs font-bold tracking-widest mt-6 text-amber-300">STAGE FINISHER</p>
+        <h3 className="text-2xl font-bold my-2">{stageFinishers[stage]}</h3>
+        <p>Grant Mercy (Second Chance), then knock out the revived team. At the next Checkmate,
+          the player who gave Mercy must tap Duck five more times in two seconds without blocking.
+          Works at any distance.</p>
         {training && <p className="mt-3 text-sm">Close this list and select Fatal Error Practice to rehearse.</p>}
       </div>}
       {tab!==3 && <table className="w-full text-xs text-left whitespace-nowrap tabular-nums">

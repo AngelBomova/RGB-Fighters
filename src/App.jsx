@@ -1454,7 +1454,7 @@ const toggleFullscreen = async () => {
             <h2 className="text-2xl font-semibold">Move List</h2>
             <button className="rounded-xl px-4 py-2 border hover:bg-gray-50" onClick={() => setSettingsOpen(false)}>Close</button>
           </div>
-          {players.length>0 && <MoveList
+          {players.length>0 && <MoveList stage={gameConfig.stage}
             players={players} device={device} pins={visiblePins(pins,match)} setPins={setPins}
             selectedSlot={match && !match.guestSlot ? slot : moveSlot} onSelect={setMoveSlot}
             bindings={[device==="keyboard" ? p1Binds : p1ControllerBinds, p2Binds]}

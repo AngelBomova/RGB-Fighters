@@ -1,4 +1,4 @@
-import { fatalDuration } from '../server/combat/moves.js'
+import { fatalDuration, stageFinishers } from '../server/combat/moves.js'
 
 // A frame-addressable cutscene. Every client draws the same pose and debris
 // directly from the match clock, including after skipped network snapshots.
@@ -198,7 +198,7 @@ function stage(c,t,color) {
   c.restore()
 }
 
-export function renderFatal(c,g,drawFighter,paint) {
+export function renderFatal(c,g,drawFighter,paint,image) {
   const p=g.fighters.find(f=>f.id===g.fatal.actor)
   const q=g.fighters.find(f=>f.id===g.fatal.target)
   const t=g.phase==='fatal'?fatalDuration-g.remaining:fatalDuration
@@ -217,9 +217,10 @@ export function renderFatal(c,g,drawFighter,paint) {
     c.font='italic 1000 86px Arial Black, Arial'
     c.strokeStyle='#dfeaff'
     c.lineWidth=3
-    c.strokeText('FATAL ERROR',450,162)
+    const title=g.fatal.stage?stageFinishers[g.fatal.stage].toUpperCase():'FATAL ERROR'
+    c.strokeText(title,450,162,800)
     c.fillStyle=paint(c,p,140,85,620,0)
-    c.fillText('FATAL ERROR',450,162)
+    c.fillText(title,450,162,800)
     c.restore()
     const winners=g.fighters.filter(f=>f.victory)
     winners.forEach((f,i)=>{
@@ -251,6 +252,11 @@ export function renderFatal(c,g,drawFighter,paint) {
   const step=phase(30,83)
   const recoil=pulse(88,102,135)
   const scatter=[B,'#c6d6e7','#687998']
+  if (g.fatal.stage) {
+    stageFatal(c,t,g.fatal.stage,A,B,image)
+    c.restore()
+    return
+  }
   if (g.fatal.variant===2) {
     alternateFatal(c,t,p.color,A,B)
     c.restore()
@@ -754,5 +760,159 @@ function alternateFatal(c,t,kind,A,B) {
       }
       break
     }
+  }
+}
+
+// Everything follows the authoritative scene clock, including particles
+// and camera motion, so skipped packets cannot desync the two screens.
+function stageFatal(c,t,key,A,B,image) {
+  const phase=(a,b)=>ease((t-a)/(b-a))
+  const hit=phase(44,57)-phase(57,79)
+  const launch=phase(57,103)
+  const x=604
+  const accent={default:'#fb5863',sky:'#a5f3fc',bottom:'#2dd4bf',recursion:'#c084fc',hourglass:'#fcd34d'}[key]
+  const impact={default:169,sky:153,bottom:185,recursion:202,hourglass:192}[key]
+  const shake=9*(1-phase(impact,impact+20))*Number(t>=impact)+hit*3
+  c.translate(shake*Math.sin(t*4),shake*Math.cos(t*3))
+  if (image?.complete && image.naturalWidth) c.drawImage(image,-10,-10,920,520)
+  c.fillStyle='#02061796'
+  c.fillRect(-10,-10,920,520)
+  glow(c,x,260,275,accent+'55')
+  const platform=(left,y,width)=>{
+    c.fillStyle='#0f172a'
+    c.fillRect(left,y,width,35)
+    c.fillStyle='#475569'
+    c.fillRect(left+3,y+4,width-6,17)
+    c.fillStyle=accent
+    c.fillRect(left,y,width,4)
+    for(let i=14;i<width-9;i+=30) orb(c,left+i,y+13,3,'#1e293b')
+  }
+  platform(-18,402,460)
+  const open=phase(64,111)
+  platform(442+375*open,402,480)
+  actor(c,250+75*phase(18,48)-54*launch,1,A,t,{
+    crouch:22*(phase(15,37)-phase(37,54)),lean:15*hit,kick:hit,
+    hand:[48+46*launch,-116-69*launch-35*phase(210,250)]
+  })
+  const target=(px,py,angle=0,size=1,opt={})=>{
+    c.save()
+    c.translate(px,py)
+    c.rotate(angle)
+    c.scale(size,size)
+    actor(c,0,-1,B,t,{dy:100-floor,...opt})
+    c.restore()
+  }
+  const debris=(py,n=96)=>burst(c,x,py,t-impact,[B,accent,'#ffffff','#64748b'],n,1.25)
+  if (t<103) {
+    target(474+130*launch,290-55*launch-53*Math.sin(launch*Math.PI),.42*Math.sin(launch*Math.PI))
+    burst(c,455,298,t-57,[accent,'#fff'],26,.62)
+  }
+  if (key==='default') {
+    const close=phase(145,169), release=phase(198,248)
+    const gap=157-148*close+190*release
+    if(t>=103 && t<169) target(x,235+8*Math.sin((t-103)*.09),0,1-.6*close)
+    for(const d of [-1,1]) {
+      c.save()
+      c.translate(x,235+d*gap)
+      c.scale(1,d)
+      platform(-149,0,298)
+      for(let i=-132;i<=132;i+=24) {
+        polygon(c,'#dbeafe',[i-11,0],[i,-31],[i+11,0])
+        polygon(c,'#64748b',[i,0],[i,-31],[i+11,0])
+      }
+      c.restore()
+    }
+    debris(235)
+  } else if (key==='recursion') {
+    const speed=phase(93,202)
+    for(let i=0;i<11;i++) {
+      const z=(i/11+speed*1.6)%1
+      const r=13+190*z*z
+      c.save()
+      c.translate(x,235)
+      c.rotate(z*1.6+t*.012)
+      c.strokeStyle=i%2?accent:'#67e8f9'
+      c.lineWidth=1+4*z
+      c.globalAlpha*=Math.sin(z*Math.PI)*(1-phase(202,230))
+      c.strokeRect(-r,-r,2*r,2*r)
+      c.restore()
+    }
+    if(t>=103 && t<202) for(let i=4;i>=0;i--) {
+      const v=phase(103+i*4,202)
+      c.save()
+      c.globalAlpha*=i?.18:1
+      target(x+82*Math.sin(v*tau*2)*(1-v),235+78*Math.sin(v*tau*3)*(1-v),v*tau*2,1-v)
+      c.restore()
+    }
+    debris(235,145)
+  } else if (key==='sky') {
+    const lift=phase(103,153)
+    const y=235-80*lift
+    if(t>=103 && t<153) target(x,y,-lift*.55,1,{skeleton:t>133 && t%6<3})
+    for(let i=0;i<45;i++) {
+      const u=(i*151-t*3+1800)%940, v=(i*71+t*9)%510
+      stroke(c,'#b8edff88',1,[u,v],[u-6,v+20])
+    }
+    if(t>=110 && t<174) {
+      const bolt=(sx,sy,ex,ey,w)=>{
+        const path=[[sx,sy]]
+        for(let j=1;j<11;j++) path.push([mix(sx,ex,j/11)+22*Math.sin(j*17+sx+Math.floor(t/3)),mix(sy,ey,j/11)])
+        path.push([ex,ey])
+        stroke(c,'#38bdf899',w*3,...path)
+        stroke(c,'#e0ffff',w,...path)
+      }
+      bolt(542,-10,x,y,2+6*phase(126,153))
+      bolt(830,45,x,y,2)
+      if(t>=153) bolt(x,y,x+50,520,5)
+      glow(c,x,y,45+110*phase(127,154),'#cffafeec')
+    }
+    debris(y,140)
+  } else if (key==='hourglass') {
+    const sand=phase(109,192)
+    if (t>=103 && t<192) target(x,235-69*sand,-sand*1.9,1-sand)
+    c.save()
+    c.translate(x,235)
+    c.rotate(Math.PI*phase(192,242))
+    c.globalAlpha*=phase(72,104)
+    for(const d of [-1,1]) {
+      c.save()
+      c.scale(1,d)
+      polygon(c,'#fde68a24',[-124,171],[-9,0],[9,0],[124,171])
+      for (const side of [-1,1]) stroke(c,'#fff1bd',4,[side*124,171],[side*96,101],[side*9,0])
+      stroke(c,'#b77922',16,[-138,175],[138,175])
+      stroke(c,accent,4,[-134,171],[134,171])
+      const h=95*(d===1?sand:1-sand)
+      polygon(c,accent,[-112,165],[0,165-h],[112,165])
+      c.restore()
+    }
+    for(let i=0;i<170;i++) {
+      const y=((t*4+i*31)%290)-145
+      orb(c,Math.sin(i*37)*(4+Math.abs(y)*.35),y,1+i%3,i%3?accent:B)
+    }
+    c.restore()
+    debris(235,60)
+  } else if (key==='bottom') {
+    const rise=phase(94,166), chomp=phase(168,185), sink=phase(201,265)
+    const y=590-330*rise+360*sink
+    if(t>=103 && t<185) target(x,235+46*phase(103,181),-.3*rise,1-.6*chomp)
+    for(let i=0;i<60;i++) {
+      const v=(i*67+t*(1+i%3))%540
+      orb(c,444+i*73%450+10*Math.sin(v*.03),520-v,1+i%5,'#c3ffff70')
+    }
+    for (const d of [-1,1]) {
+      c.save()
+      c.translate(x,y+d*(135-129*chomp))
+      c.scale(1,d)
+      polygon(c,'#062033',[-169,0],[-138,100],[0,178],[138,100],[169,0])
+      stroke(c,'#149b9a',10,[-169,0],[0,10],[169,0])
+      for(let i=-144;i<=144;i+=32) polygon(c,bone,[i-15,0],[i+7,-39-i%13],[i+15,0])
+      if(d<0) for(const eye of [-91,91]) {
+        glow(c,eye,54,44,'#22ffff99')
+        orb(c,eye,54,13,accent)
+        stroke(c,'#020617',6,[eye,46],[eye,62])
+      }
+      c.restore()
+    }
+    debris(267)
   }
 }
