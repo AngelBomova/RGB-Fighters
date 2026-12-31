@@ -142,23 +142,21 @@ const routes = {
 const sub = {
   normals: {
     1: move('Straight chop','jab','High',4,8,2,15,6,-3,62,3,cancel),
-    2: move('Palm strike','straight','High',4,8,2,14,1,-4,64,3,cancel),
+    2: move('Palm strike','lowPunch','Low',4,8,2,14,1,-4,64,3,cancel),
     3: move('Lin Kuei kick','kick','High',6,13,2,23,2,-4,74,6,cancel),
-    4: move('Roundhouse','highKick','High',8,19,2,18,2,-2,78,10),
-    F1: move('Axe bash','axe','High',7,14,3,26,6,-2,68,6,cancel),
+    4: move('Low roundhouse','lowKick','Low',8,19,2,18,2,-2,78,10),
+    F1: move('Axe bash','straight','High',7,14,3,26,6,-2,68,6,cancel),
     F2: move('Rising axe','upper','Mid',7,14,3,26,8,-2,70,8,cancel),
     F3: move('Shin shatter','lowKick','Low',5,13,2,19,2,-4,68,5,cancel),
     F4: move('Chilled sweep','sweep','Low',5,12,3,23,2,-4,72,8,cancel),
     B1: move('Frozen palm','backhand','Mid',5,9,3,13,4,-2,60,4,cancel),
-    B2: move('Double axe slam','axe','Overhead',9,19,3,30,-3,-6,71,10),
+    B2: move('Double axe slam','hammer','Overhead',9,19,3,30,-3,-6,71,10),
     B3: move('Brutal kick','kick','Mid',8,25,4,29,4,-6,72,12),
     B4: move('Heel sweep','sweep','Low',6,14,3,21,4,-8,74,9,down),
-    D1: move('Low backhand','backhand','Mid',5,6,2,18,13,-6,60,4,cancel),
-    D2: move('Rising doom','upper','High',7,10,4,18,24,-9,62,10,{launch:25}),
     D3: move('Quick kick','lowKick','Low',4,9,2,17,14,-7,68,5,cancel),
     D4: move('Swing kick','lowKick','Low',5,11,3,23,15,-9,70,7),
-    J1: move('Dive fist','hammer','Mid',6,12,5,31,-1,-13,62,5),
-    J2: move('Plunge jab','jab','Mid',4,6,6,31,9,-8,60,5),
+    J1: move('Plunge jab','jab','Mid',4,6,6,31,9,-8,60,5),
+    J2: move('Dive fist','hammer','Mid',6,12,5,31,-1,-13,62,5),
     J3: move('Frost drop kick','kick','Mid',6,10,6,31,23,-8,70,8),
     J4: move('Ice drop','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
@@ -178,25 +176,23 @@ const sub = {
 const jade = {
   normals: {
     1: move('Staff jab','straight','High',3,7,2,10,5,-2,64,3,cancel),
-    2: move('Fan slap','backhand','High',5,10,3,13,4,-3,62,4,cancel),
+    2: move('Fan slap','lowPunch','Low',5,10,3,13,4,-3,62,4,cancel),
     3: move('Kick jab','highKick','High',6,12,3,14,5,-4,70,5,cancel),
     4: move('Low sweep kick','lowKick','Low',5,12,3,15,2,-6,67,7,cancel),
     F1: move('Staff thrust','straight','Mid',6,11,3,14,4,-4,80,5,cancel),
-    F2: move('Staff spin','wheel','Mid',7,14,3,17,5,-5,82,7,cancel),
+    F2: move('Staff spin','cross','Mid',7,14,3,17,5,-5,82,7,cancel),
     F3: move('Forward kick','kick','Mid',6,13,4,16,5,-6,74,5,cancel),
-    F4: move('Staff smash','hammer','Overhead',9,22,4,22,6,-12,78,14),
+    F4: move('Staff smash','axe','Overhead',9,22,4,22,6,-12,78,14),
     B1: move('Back fan','backhand','High',5,9,3,13,4,1,60,8,cancel),
-    B2: move('Staff low','sweep','Low',7,18,3,19,4,-10,70,6,cancel),
+    B2: move('Staff low','lowPunch','Low',7,18,3,19,4,-10,70,6,cancel),
     B3: move('Spinning kick','wheel','High',9,16,4,16,9,-10,78,12,{launch:25}),
     B4: move('Low sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving staff','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
@@ -227,14 +223,12 @@ const noob = {
     B2: move('Hammer fist','hammer','Overhead',7,21,3,19,4,-10,64,6,cancel),
     B3: move('Night sweep','lowKick','Low',6,11,3,14,5,-5,72,6,cancel),
     B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving fist','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
@@ -266,14 +260,12 @@ const kungLao = {
     B2: move('Hammer fist','hammer','Overhead',7,21,3,19,4,-10,64,6,cancel),
     B3: move('Wheel kick','wheel','High',9,16,4,16,9,-10,78,12,{launch:25}),
     B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving fist','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Spin drop','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Spin drop','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
@@ -296,7 +288,7 @@ const kungLao = {
 const kitana = {
   normals: {
     1: move('Fan jab','jab','High',3,7,2,10,5,-2,60,3,cancel),
-    2: move('Fan slap','backhand','High',5,10,3,13,4,1,60,8,cancel),
+    2: move('Fan slap','lowPunch','Low',5,10,3,13,4,1,60,8,cancel),
     3: move('Fan kick','highKick','High',6,12,3,14,5,-4,75,5,cancel),
     4: move('Low kick','lowKick','Low',5,11,3,14,4,-4,68,6,cancel),
     F1: move('Step fan','straight','Mid',4,10,3,13,3,-3,67,4,cancel),
@@ -307,14 +299,12 @@ const kitana = {
     B2: move('Fan hammer','hammer','Overhead',7,19,3,20,5,-10,72,6,cancel),
     B3: move('Low spin','lowKick','Low',6,11,3,14,5,-5,72,6,cancel),
     B4: move('Leg sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air fan','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving fan','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
@@ -336,9 +326,9 @@ const kitana = {
 const scorpion = {
   normals: {
     1: move('Spear jab','jab','High',3,7,2,10,5,-2,60,3,cancel),
-    2: move('Sun strike','cross','High',5,10,3,14,4,-3,67,4,cancel),
+    2: move('Sun strike','lowPunch','Low',5,10,3,14,4,-3,67,4,cancel),
     3: move('Arc heel','highKick','High',6,12,3,14,5,-4,75,5,cancel),
-    4: move('Flash kick','kick','High',5,11,3,14,5,-4,73,2,cancel),
+    4: move('Flash kick','lowKick','Low',5,11,3,14,5,-4,73,2,cancel),
     F1: move('Spear poke','straight','Mid',4,10,3,13,3,-3,67,4,cancel),
     F2: move('Spear slash','cross','Mid',6,13,3,16,5,-5,70,6,cancel),
     F3: move('Spark knee','knee','Mid',5,13,3,14,6,-2,72,3,cancel),
@@ -347,14 +337,12 @@ const scorpion = {
     B2: move('Solar rise','upper','Mid',8,16,4,20,5,-10,79,14,{launch:25}),
     B3: move('Solar flip','cartwheel','Overhead',9,22,5,22,6,-12,81,32,down),
     B4: move('Sand sweep','sweep','Low',8,16,4,21,6,-12,82,15,down),
-    D1: move('Sunburst','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Quick jab','jab','Mid',3,7,2,11,6,-2,57,4,cancel),
     D3: move('Shin tap','lowKick','Low',3,8,2,12,4,-4,57,5,cancel),
     D4: move('Sand kick','lowKick','Low',4,10,3,15,3,-5,74,8),
     J1: move('Spear dive','straight','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving strike','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
@@ -377,7 +365,7 @@ const scorpion = {
 const erron = {
   normals: {
     1: move('Gun whip','backhand','High',4,9,3,12,4,-2,60,3,cancel),
-    2: move('Cross punch','cross','High',5,11,3,14,4,-3,66,4,cancel),
+    2: move('Cross punch','lowPunch','Low',5,11,3,14,4,-3,66,4,cancel),
     3: move('Boot kick','highKick','High',6,13,3,15,5,-4,74,5,cancel),
     4: move('Low kick','lowKick','Low',5,13,3,15,3,-5,68,6,cancel),
     F1: move('Gun butt','straight','Mid',5,11,3,14,4,-4,70,4,cancel),
@@ -388,14 +376,12 @@ const erron = {
     B2: move('Stock smash','hammer','Overhead',7,18,3,18,5,-10,75,3,cancel),
     B3: move('Low sweep','lowKick','Low',6,11,3,14,5,-5,72,6,cancel),
     B4: move('Leg sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving fist','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     drive: move('Blast kick','kick','Mid',9,11,4,20,6,-11,77,65,roll),
@@ -417,7 +403,7 @@ const erron = {
 const geras = {
   normals: {
     1: move('Stone jab','jab','High',4,9,3,12,4,-2,60,3,cancel),
-    2: move('Heavy cross','cross','Mid',6,12,3,16,5,-4,72,5,cancel),
+    2: move('Heavy cross','lowPunch','Low',6,12,3,16,5,-4,72,5,cancel),
     3: move('Stomp kick','highKick','High',7,13,4,17,6,-5,74,12),
     4: move('Shin kick','lowKick','Low',5,14,3,15,2,-6,67,7,cancel),
     F1: move('Step jab','straight','Mid',4,10,3,13,3,-3,67,4,cancel),
@@ -428,14 +414,12 @@ const geras = {
     B2: move('Hammer fist','hammer','Overhead',8,20,4,21,5,-12,76,4,cancel),
     B3: move('Ground kick','lowKick','Low',5,12,3,15,4,-5,75,3,cancel),
     B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving fist','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
@@ -456,9 +440,9 @@ const geras = {
 const raiden = {
   normals: {
     1: move('Spark jab','jab','High',3,7,2,10,5,-2,60,3,cancel),
-    2: move('Static cross','cross','High',5,10,3,14,4,-3,67,4,cancel),
+    2: move('Static cross','lowPunch','Low',5,10,3,14,4,-3,67,4,cancel),
     3: move('Arc heel','highKick','High',6,12,3,14,5,-4,75,5,cancel),
-    4: move('Flash kick','kick','High',5,11,3,14,5,-4,73,2,cancel),
+    4: move('Flash kick','lowKick','Low',5,11,3,14,5,-4,73,2,cancel),
     F1: move('Static palm','straight','Mid',5,11,3,15,5,-5,76,3,cancel),
     F2: move('Thunder fist','cross','Mid',6,13,3,15,5,-5,70,6,cancel),
     F3: move('Surge knee','knee','Mid',6,11,3,15,5,-4,72,3,cancel),
@@ -467,14 +451,12 @@ const raiden = {
     B2: move('Thunderclap','hammer','Overhead',9,19,4,21,5,-12,75,20,down),
     B3: move('Ground spark','lowKick','Low',5,12,3,15,4,-5,75,3,cancel),
     B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving fist','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     body: move('Rib strike','cross','Mid',4,9,3,13,4,-3,69,4,cancel),
@@ -496,7 +478,7 @@ const raiden = {
 const baraka = {
   normals: {
     1: move('Blade jab','jab','High',3,7,2,10,5,-2,60,3,cancel),
-    2: move('Blade swipe','backhand','Mid',5,11,3,14,4,-3,67,4,cancel),
+    2: move('Blade swipe','lowPunch','Low',5,11,3,14,4,-3,67,4,cancel),
     3: move('Blade kick','highKick','High',6,12,3,14,5,-4,75,5,cancel),
     4: move('Low kick','lowKick','Low',5,11,3,14,3,-5,68,6,cancel),
     F1: move('Step jab','straight','Mid',4,10,3,13,3,-3,67,4,cancel),
@@ -507,14 +489,12 @@ const baraka = {
     B2: move('Downstroke','hammer','Overhead',8,20,4,21,5,-12,76,4,cancel),
     B3: move('Hook step','lowKick','Low',5,12,3,14,4,-6,72,3,cancel),
     B4: move('Sweep','sweep','Low',8,17,4,21,6,-12,80,15,down),
-    D1: move('Uppercut','upper','High',10,12,5,18,9,-16,61,12,{launch:25}),
-    D2: move('Body poke','cross','Mid',2,6,2,10,10,-5,56,4),
     D3: move('Knee check','knee','Mid',4,10,3,13,4,-3,59,6,cancel),
     D4: move('Ankle poke','lowKick','Low',3,9,3,14,2,-5,69,8),
     J1: move('Air jab','jab','Mid',4,8,6,10,4,-2,57,5),
     J2: move('Diving blade','hammer','Overhead',6,12,6,13,6,-4,64,8,cancel),
     J3: move('Flying kick','kick','Overhead',7,11,8,15,5,-6,77,12),
-    J4: move('Heel dive','hammer','Overhead',8,15,6,19,6,-10,71,15,down),
+    J4: move('Heel dive','axe','Overhead',8,15,6,19,6,-10,71,15,down),
   },
   links: {
     tap: move('Double jab','cross','Mid',3,7,2,11,6,-2,63,3,cancel),
@@ -629,19 +609,31 @@ export const books = Object.fromEntries(roster.map(color => {
   const scale = (m,command) => ({...m, command, range:m.range+10, damage:command==='D1'?m.damage:Math.floor(m.damage*strength)})
   const custom = mk[color]
   const pool = custom ? custom.links : links
-  const base = Object.fromEntries(Object.entries(custom ? custom.normals : normals).map(([k,m]) => [k,scale(m,k)]))
+  // The same down-punch commands drive player inputs, AI and the move list.
+  const sharedInputs = {...(custom?.normals ?? normals), D1:normals.D1, D2:normals.D2}
+  if (color==='blue') {
+    sharedInputs.D1={...normals.D1,name:'Rising doom'}
+    sharedInputs.D2={...normals.D2,name:'Low backhand',range:60}
+  }
+  if (color==='yellow') {
+    sharedInputs.D1={...normals.D1,name:'Sunburst'}
+    sharedInputs.D2={...normals.D2,name:'Quick jab',range:57}
+  }
+  if (color==='pink') {
+    sharedInputs.D1={...normals.D1,name:'Rose upper'}
+    sharedInputs.D2={...normals.D2,name:'Quick palm',range:57}
+  }
+  const base = Object.fromEntries(Object.entries(sharedInputs).map(([k,m]) => [k,scale(m,k)]))
   if (color==='pink') {
     base.F4=scale(move('Pulse kick','kick','Mid',4,9,3,14,5,-5,72,3,cancel),'F4')
     base.B1=scale(move('Reverse palm','backhand','Mid',4,10,3,14,5,-3,65,3,cancel),'B1')
     base.F3=scale(move('Ribbon kick','highKick','High',5,12,3,15,5,-6,73,2,cancel),'F3')
     const kit={
       1:move('Petal jab','jab','High',3,7,2,10,5,-2,60,3,cancel),
-      2:move('Palm cross','cross','High',5,10,3,14,5,-3,67,4,cancel),
+      2:move('Palm cross','lowPunch','Low',5,10,3,14,5,-3,67,4,cancel),
       3:move('Silk heel','highKick','High',6,12,3,14,5,-4,75,5,cancel),
-      4:move('Tempo kick','kick','High',5,11,3,14,5,-4,73,2,cancel),
+      4:move('Tempo kick','lowKick','Low',5,11,3,14,5,-4,73,2,cancel),
       B2:move('Petal reach','straight','Mid',6,14,3,17,5,-6,81,6,cancel),
-      D2:{...normals.D2,name:'Quick palm',range:57},
-      D1:{...normals.D1,name:'Rose upper'},
       D3:move('Toe tap','lowKick','Low',3,8,2,12,4,-4,57,5,cancel),
       D4:move('Sliding heel','lowKick','Low',4,10,3,15,3,-5,74,8),
       B4:move('Rose sweep','sweep','Low',8,14,4,21,6,-12,82,15,down),

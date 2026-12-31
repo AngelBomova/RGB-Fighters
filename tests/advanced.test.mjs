@@ -525,15 +525,32 @@ test('old keyboard defaults upgrade once and custom keys survive',()=>{
 test('every fighter shares the same attack inputs on both keyboards and controller',()=>{
   for(const [binds,keys] of [[DEFAULT_P1,'oilk'],[DEFAULT_P2,'7890'],[DEFAULT_P1_CONTROLLER,'yxab']]) {
     for(const color of roster) for(const dir of ['','D','F','B','J']) for(const [i,key] of [...keys].entries()) {
-      const {g,p}=setup(color)
-      const pressed={[binds===DEFAULT_P1_CONTROLLER?'xbox:'+key:key]:true}
+      const g=createMatch({humans:[{team:1,slot:'p1',color},{team:2,slot:'p2',color}],ai:[]})
+      g.phase='fight'
+      const right=binds===DEFAULT_P2
+      const p=g.fighters[right?1:0]
+      const pad=binds===DEFAULT_P1_CONTROLLER
+      const pressed={[pad?'xbox:'+key:key]:true}
       if(dir==='J') { p.grounded=false; p.y-=70 }
-      else if(dir) pressed[binds[{D:'duck',F:'moveRight',B:'moveLeft'}[dir]]]=true
-      step(g,{p1:readActions(pressed,binds)})
+      else if(dir==='D') pressed[pad?'xbox:dpad-down':right?'arrowdown':'s']=true
+      else if(dir) pressed[binds[(dir==='F')!==right?'moveRight':'moveLeft']]=true
+      step(g,{[p.id]:pad?readActions(pressed,DEFAULT_P1,binds):readActions(pressed,binds)})
       const command=dir+(i+1)
       assert.equal(p.action?.move,books[color].normals[command],color+' '+command+' '+key)
-      if(command==='D1') assert.equal(p.action.move.pose,books[color].normals.D1.pose)
-      if(command==='D2') assert.equal(p.action.move.pose,books[color].normals.D2.pose)
+      const move=p.action.move
+      const kick=['kick','highKick','lowKick','axe','wheel','cartwheel','sweep','knee'].includes(move.pose)
+      assert.equal(kick,i>=2,color+' '+command+' '+move.pose)
+      if(!dir) assert.equal(move.type,i%2?'Low':'High',color+' '+command)
+      if(command==='D1') {
+        assert.equal(move.pose,'upper',color)
+        assert.equal(move.damage,10,color)
+        assert.equal(move.launch,25,color)
+      }
+      if(command==='D2') {
+        assert.equal(move.pose,'cross',color)
+        assert.equal(move.startup,6,color)
+        assert.ok(!move.launch)
+      }
     }
   }
 })
