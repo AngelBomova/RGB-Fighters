@@ -79,7 +79,7 @@ test('real first-contact advantage, whiff recovery and a buffered punish',()=>{
   assert.ok(p.action && !p.action.contact)
   q.x=145
   step(g,{p2:{attack1:true}})
-  run(g,6)
+  run(g,books.blue.normals['1'].startup)
   assert.ok(p.stun && !p.action)
 })
 
@@ -495,7 +495,7 @@ test('Gray can be interrupted at every stage of Orbit hammer',()=>{
     strike(p,move)
     p.action.frame=frame
     resolve(g,[{p:q,q:p,m:books.blue.normals[1]}])
-    assert.equal(p.health,97)
+    assert.equal(p.health,100-books.blue.normals[1].damage)
     assert.equal(p.action,null)
   }
 })
@@ -532,8 +532,8 @@ test('every fighter shares the same attack inputs on both keyboards and controll
       step(g,{p1:readActions(pressed,binds)})
       const command=dir+(i+1)
       assert.equal(p.action?.move,books[color].normals[command],color+' '+command+' '+key)
-      if(command==='D1') assert.equal(p.action.move.pose,'upper')
-      if(command==='D2') assert.equal(p.action.move.pose,'cross')
+      if(command==='D1') assert.equal(p.action.move.pose,books[color].normals.D1.pose)
+      if(command==='D2') assert.equal(p.action.move.pose,books[color].normals.D2.pose)
     }
   }
 })
