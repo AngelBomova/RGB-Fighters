@@ -97,7 +97,7 @@ for (const color of roster) {
       }
       assert.deepEqual(seen.map(m=>m.name),route.hits.map(m=>m.name),route.command)
       assert.deepEqual(damage,route.damage.filter(Boolean),route.command)
-      if (color!=='pink' || route.command!=='F2 4 1') assert.equal(damage.length,route.hits.length)
+      assert.equal(damage.length,route.hits.length)
     }
   })
 }
@@ -320,7 +320,7 @@ test('exclusive accounts, regular access and guest slots have distinct selection
   }
 })
 
-test('six-frame poke beats every other attack, new jab range and held directional strings',()=>{
+test('poke and jab range and held directional strings',()=>{
   for (const color of roster) {
     const b=books[color]
     const poke='D2'
@@ -640,21 +640,21 @@ test('grounded stun and freeze allow a throw and the counter includes landing da
 })
 
 test('matched 50/50 endings require opposite guards after the same blocked opener',()=>{
-  for (const color of ['red','black','white','pink','rainbow']) {
+  for (const color of roster) {
     const routes=books[color].strings
-    const high=routes.find(r=>r.hits.at(-1).name==='Hammer drop')
-    const low=high && routes.find(r=>r.command===high.command.slice(0,-1)+'4')
-    if (!high || !low) continue
-    const prefix=high.command.slice(0,-1)
-    assert.equal(high.hits.at(-1).startup,low.hits.at(-1).startup)
+    const prefix=r=>r.command.split(' ').slice(0,-1).join(' ')
+    const fork=h=>routes.find(r=>r.hits.at(-1).type==='Low' && prefix(r)===prefix(h))
+    const high=routes.find(r=>r.hits.at(-1).type==='Overhead' && fork(r))
+    if (!high) continue
+    const low=fork(high)
     assert.deepEqual(high.hits.slice(0,-1),low.hits.slice(0,-1))
     for (const route of [high,low]) for (const duck of [true,false]) {
       const {g,p}=duel(color)
       const inputs=route.hits.flatMap(m=>[key(m.command),{}])
       for (let i=0;i<70;i++) {
-        const end=p.action?.path.length===3
+        const end=p.action?.path.length===route.hits.length
         step(g,{p1:inputs[i] || {},p2:{block:true,duck:end?duck:true}})
-        if (p.action?.path.length===3 && p.action.contact) break
+        if (p.action?.path.length===route.hits.length && p.action.contact) break
       }
       assert.equal(p.action?.contact,(route===low)===duck?'block':'hit',color+' '+route.command)
     }
@@ -719,7 +719,7 @@ test('Ground pound resists hits, projectiles and throws until recovery ends',()=
 })
 
 test('Pink main strings connect and scale from full health',()=>{
-  for (const [i,damage] of [11,12,15,12].entries()) {
+  for (const [i,damage] of [12,13,8,11,13,14,13,11].entries()) {
     const {g,q}=duel('pink')
     const route=books.pink.strings[i]
     const inputs=route.hits.flatMap(m=>[key(m.command),{}])

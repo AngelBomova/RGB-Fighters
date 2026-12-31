@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createMatch, step } from '../server/combat/match.js'
+import { pose } from '../server/combat/pose.js'
+import { think } from '../server/combat/ai.js'
+import { createMatch, step, snapshot } from '../server/combat/match.js'
 import { books, roster } from '../server/combat/moves.js'
 import { guards } from '../server/combat/hits.js'
 
@@ -105,7 +107,6 @@ for (const color of roster) {
 for (const color of roster) {
   test(color+' strings land every hit in order with the right stun, knockdown and pop-up', () => {
     for (const route of books[color].strings) {
-      if (color==='pink' && route.command==='F2 4 1') continue
       const {g,p,q}=duel(color,40)
       const inputs=route.hits.flatMap(m=>[key(m.command),{}])
       const landed=runAttack(g,p,q,inputs,{},160)
@@ -136,3 +137,70 @@ for (const color of roster) {
     }
   })
 }
+
+test('all normal and route poses match the network snapshot on both sides throughout the swing',()=>{
+  for (const color of roster) {
+    const {g,p}=duel(color)
+    const book=books[color]
+    for (const move of [...Object.values(book.normals),...book.strings.flatMap(r=>r.hits.slice(1))]) {
+      p.grounded=!move.command.startsWith('J')
+      for (const facing of [-1,1]) {
+        p.facing=facing
+        p.action={move,path:[move.command],frame:1,hold:0,victims:[]}
+        const remote=JSON.parse(JSON.stringify(snapshot(g))).fighters[0]
+        for (let frame=1;frame<=move.total;frame++) {
+          p.action.frame=remote.action.frame=frame
+          const local=pose(p,frame)
+          assert.deepEqual(pose(remote,frame),local)
+          assert.ok([...local.arms,...local.legs,local.spine].flat(2).every(Number.isFinite))
+          const active=frame>=move.startup && frame<move.startup+move.active
+          assert.equal(!!local.strike,active)
+          if (active) assert.ok([...local.arms,...local.legs].includes(local.strike))
+        }
+      }
+    }
+  }
+})
+
+test('hard CPU waits for visible recovery and uses a punish route against freeze',()=>{
+  for (const color of roster.filter(c=>c!=='red')) {
+    const {g,p,q}=duel(color)
+    p.level='hard'
+    g.random=()=>.5
+    q.status.freeze=90
+    for (let i=0;i<6;i++) assert.deepEqual(think(g,p),{})
+    const first=think(g,p)
+    const route=books[color].strings.find(r=>r.command===p.ai.route)
+    assert.ok(route,color)
+    assert.deepEqual(first,key(route.hits[0].command),color)
+    assert.ok(!route.hits.some(m=>m.gap))
+  }
+})
+
+test('each new string ender delivers its listed advantage on contact',()=>{
+  for (const color of roster) for (const route of books[color].strings.filter(r=>r.role)) {
+    const m=route.hits.at(-1)
+    for (const block of [true,false]) {
+      const {g,p,q}=duel(color)
+      const inputs=route.hits.flatMap(h=>[key(h.command),{}])
+      for (let i=0;i<95;i++) {
+        const next=route.hits[p.action?.path.length-1] || route.hits[0]
+        step(g,{p1:inputs[i] || {},p2:{block,duck:block && next.type==='Low'}})
+        if (p.action?.move===m && p.action.contact) break
+      }
+      const label=color+' '+route.command
+      assert.equal(p.action?.contact,block?'block':'hit',label)
+      let free
+      for (let i=0;i<120;i++) {
+        if (free===undefined && !p.action) free=g.clock
+        if (!q.blockstun && !q.stun && !q.down && !q.juggle) {
+          const remaining=p.action?m.total-p.action.frame:0
+          assert.equal(free===undefined?-remaining:g.clock-free+1,block?m.block:m.hit,label)
+          break
+        }
+        step(g)
+        assert.ok(i<119,label)
+      }
+    }
+  }
+})

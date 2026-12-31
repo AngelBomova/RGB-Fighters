@@ -361,7 +361,7 @@ try {
   // Render from shared match snapshots at several beats for every color.
   const gallery=await call('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:`(async()=>{
     const {createMatch,practiceFatal,step,snapshot}=await import('/server/combat/match.js')
-    const {roster}=await import('/server/combat/moves.js')
+    const {roster,books}=await import('/server/combat/moves.js')
     const {render,drawChampion}=await import('/src/render.js')
     const champion=document.createElement('canvas')
     champion.width=512
@@ -372,6 +372,17 @@ try {
     const ctx=sheet.getContext('2d')
     for(const duck of [false,true]) for(const [row,color] of roster.entries()){
       const game=createMatch({practiceDummy:true,humans:[{slot:'p1',team:1,color,secondFatal:true}],ai:[{slot:'dummy',team:2,color:color==='blue'?'red':color==='brown'?'brown':'blue',dummy:true}]})
+      if(!duck) {
+        const state=snapshot(game), actor=state.fighters[0], book=books[color]
+        state.phase='fight'
+        for(const move of [...Object.values(book.normals),...book.strings.flatMap(r=>r.hits.slice(1))]){
+          actor.grounded=!move.command.startsWith('J')
+          for(const frame of [Math.ceil(move.startup/2),move.startup,move.total-3]){
+            actor.action={move,frame,path:[move.command],victims:[],hold:0}
+            render(canvas,state,game.platforms,{},null)
+          }
+        }
+      }
       drawChampion(champion,game.fighters[0],0)
       const start=champion.toDataURL()
       drawChampion(champion,game.fighters[0],15)

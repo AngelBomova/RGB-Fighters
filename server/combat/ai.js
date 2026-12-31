@@ -42,7 +42,8 @@ function read(g,p,q) {
     uppercuts:q.combo?.uppercuts || 0, ownCombo:q.combo?.owner===p.id,
     guard:q.blocking && (q.ducking?'low':'high'), duck:q.ducking, shot:!!shot,
     threat:shot?.move.type || (striking?m.type:null),
-    recovery:m && q.action.frame>=m.startup+m.active ? m.total-q.action.frame : 0 }
+    plus:q.action?.contact==='block' && m.block>0,
+    recovery:Math.max(p.color==='red'?0:q.status.freeze || 0,p.color==='red'?0:q.stun,m && q.action.frame>=m.startup+m.active ? m.total-q.action.frame : 0) }
 }
 
 function keys(p,symbol) {
@@ -116,9 +117,45 @@ function usableSpecial(m,p,t,dx,dy) {
   return m.range+12>=dx
 }
 
+const plans={
+  green:['counter','push'], blue:['extend','launch'], black:['carry','launch'],
+  white:['space','reset'], purple:['pressure','cancel'], yellow:['confirm','punish'],
+  orange:['pressure','carry'], pink:['cancel','extend'], brown:['pressure','down'],
+  gray:['counter','punish'], transparent:['delay','evade'],
+  monochrome:['trap','pressure'], rainbow:['extend','pressure'],
+}
+
+function chooseRoute(p,routes,t,ai,s,pick,rand,punish=false) {
+  if (!plans[p.color] || rand()<s.error) return pick(routes)
+  if (p.level==='easy') return pick(routes.filter(r=>r.hits.length<=2)) || pick(routes)
+  const desired=t.guard==='low'?'Overhead':t.guard==='high'?'Low':null
+  const priority=r=>{
+    const first=r.hits[0],end=r.hits.at(-1)
+    let score=plans[p.color].includes(r.role)?2:0
+    if (punish) score+=end.launch?6:end.cancel?3:0
+    else if (desired) {
+      if (first.type===desired || end.type===desired) score+=5
+      else if (end.block<-6) score-=4
+      if (end.block>0) score+=2
+    } else if (end.launch) score+=2
+    if (ai.route===r.command) score-=4
+    return score+rand()*4
+  }
+  return routes.map(r=>[r,priority(r)]).sort((a,b)=>b[1]-a[1])[0][0]
+}
+
 function dial(p,ai,route) {
-  for (const next of route.hits.slice(1)) ai.queue.push({},{},{},{},keys(p,next.command),{})
-  return route.hits[0]
+  ai.route=route.command
+  if (route.role==='launch' && ['hard','expert'].includes(p.level)) {
+    ai.confirm=route
+    return dialPrefix(p,ai,route.hits.slice(0,-1))
+  }
+  return dialPrefix(p,ai,route.hits)
+}
+
+function dialPrefix(p,ai,hits) {
+  for (const next of hits.slice(1)) ai.queue.push({},{},{},{},keys(p,next.command),{})
+  return hits[0]
 }
 
 // Only past, visible state enters decisions. Plans emit the same input edges
@@ -132,7 +169,7 @@ function chaseLaunch(p,ai,t,s,book,rand,dx) {
   if (rand()>=s.juggle) return {}
   // Queue through the normal input buffer, which times the falling catch.
   if (t.juggle===1 && t.uppercuts<uppercutLimit && rand()<s.juggle*.5) return keys(p,'D1')
-  const routes=book.strings.filter(r=>r.hits[0].command==='1' && !r.hits.some(m=>m.gap))
+  const routes=book.strings.filter(r=>(r.hits[0].command==='1' || r.role==='extend' && dx<50) && !r.hits.some(m=>m.gap))
   if (routes.length && rand()<s.string) {
     return keys(p,dial(p,ai,routes[Math.floor(rand()*routes.length)]).command)
   }
@@ -158,6 +195,7 @@ export function think(g,p) {
   const rand=g.random, book=books[p.color]
   if (p.stun || p.juggle || p.down || p.status.freeze || p.breakTime) {
     ai.landing=null
+    ai.confirm=null
     ai.queue=[]
     ai.held={}
     if (p.breakers && p.combo && (p.juggle || p.combo.hits>=2) &&
@@ -172,12 +210,27 @@ export function think(g,p) {
   const dx=Math.abs(t.x-p.x), dy=Math.abs(t.y-p.y)
   if (!t.juggle) ai.attempt=0
   if (ai.queue.length) return ai.queue.shift()
+  if (ai.confirm) {
+    const a=p.action, route=ai.confirm
+    if (a && a.path[0]===route.hits[0].command && a.frame<a.move.startup+a.move.active) {
+      if (!a.contact || a.path.length<route.hits.length-1) return {}
+      ai.confirm=null
+      if (a.contact==='hit') return keys(p,route.hits.at(-1).command)
+    } else ai.confirm=null
+  }
   const chase=chaseLaunch(p,ai,t,s,book,rand,dx)
   if (chase) return chase
   if (p.action) {
+    if (plans[p.color] && p.buffer.attacks.length) return {}
+    if (p.action.contact==='block' && p.action.move.block>0 && plans[p.color] &&
+        p.action.frame===p.action.move.total && rand()<s.defense) {
+      const check=t.duck?'D2':'1'
+      if (dx<=book.normals[check].range) return keys(p,check)
+    }
     if (p.action.contact==='hit' && p.action.move.cancel && !ai.tried && p.level!=='easy') {
       ai.tried=true
-      const m=book.specials.find(m=>m.damage && m.startup<=18 && usableSpecial(m,p,t,dx,dy))
+      const casts=book.specials.filter(m=>m.damage && m.startup<=18 && usableSpecial(m,p,t,dx,dy))
+      const m=plans[p.color] && casts.find(m=>m.freeze || m.launch) || casts[0]
       if (m && rand()<s.string*.65) command(p,ai,m.command)
     }
     return {}
@@ -206,6 +259,19 @@ export function think(g,p) {
     if (!t.threat && t.air && t.vy>0 && t.y<p.y && dy<150 && dx<76 && p.grounded &&
         t.uppercuts<uppercutLimit && (prior.jumps+observed.jumps)>.2*(prior.samples+observed.samples+20))
       return keys(p,'D1')
+  }
+  if (plans[p.color] && p.grounded && rand()<s.defense) {
+    if (t.shot && p.color==='yellow' && !p.cooldowns.reflect && !p.status.seal && dx>150) {
+      command(p,ai,'DB2')
+      return {}
+    }
+    if (t.plus && dx<90 && !t.threat) return ai.held={block:true,duck:ai.bias<0}
+    if (t.threat && !t.shot && dx<70 && p.color==='pink' && !p.cooldowns.parry && !p.status.seal && rand()<.35) {
+      command(p,ai,'DB2')
+      return {}
+    }
+    if (t.threat && !t.shot && dx>67 && ['green','white','gray','transparent'].includes(p.color) && rand()<.4)
+      return ai.held={[retreat]:true}
   }
   if (t.threat && rand()<s.defense && !t.juggle) {
     if (t.shot && t.threat==='High' && rand()<s.defense) return ai.held={duck:true}
@@ -238,7 +304,7 @@ export function think(g,p) {
   if (!p.grounded && dx<80) return keys(p,pick(['1','2','3','4']))
 
   const options=Object.values(book.normals).filter(m=>!m.command.startsWith('J') &&
-    m.range+12>=dx && !(m.type==='High' && t.duck && !t.guard) &&
+    m.range+12+(m.step || 0)>=dx && !(m.type==='High' && t.duck && !t.guard) &&
     !(m.pose==='upper' && t.uppercuts>=uppercutLimit))
   // Punish only when the opening remains after the observation delay.
   const punish=options.filter(m=>m.startup<=t.recovery-s.delay)
@@ -247,7 +313,7 @@ export function think(g,p) {
   let m
   if (p.grounded && punish.length && rand()>=s.error) {
     const openers=routes.filter(r=>punish.includes(r.hits[0]) && !r.hits.some(h=>h.gap))
-    m=openers.length && rand()<s.string ? dial(p,ai,pick(openers)) :
+    m=openers.length && rand()<s.string ? dial(p,ai,chooseRoute(p,openers,t,ai,s,pick,rand,true)) :
       punish.sort((a,b)=>b.damage-a.damage)[0]
   } else if (p.grounded && mix.length && Math.abs(ai.bias)>=1 && rand()<s.defense) {
     m=pick(mix)
@@ -262,11 +328,11 @@ export function think(g,p) {
       return {}
     }
   }
-  if (!m && (dx>75 || !p.grounded)) return ai.held=travel(g,p,t,ai)
+  if (!m && ((dx>75 && (!plans[p.color] || !options.length)) || !p.grounded)) return ai.held=travel(g,p,t,ai)
   if (!m && rand()<s.error) return ai.held=rand()<.5?{}:{[retreat]:true}
   if (!m && routes.length && rand()<s.string) {
     const launchers=routes.filter(r=>r.hits.at(-1).launch)
-    m=dial(p,ai,pick(launchers.length && rand()<s.juggle?launchers:routes))
+    m=dial(p,ai,plans[p.color]?chooseRoute(p,routes,t,ai,s,pick,rand):pick(launchers.length && rand()<s.juggle?launchers:routes))
   }
   m ||= pick(options.filter(m=>m.command!==ai.last)) || book.normals.F3
   ai.last=m.command

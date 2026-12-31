@@ -129,6 +129,8 @@ function control(g,p) {
   }
   if (p.action) {
     const a=p.action,m=a.move
+    if (m.step && p.grounded && a.frame<m.startup)
+      p.walk=p.facing*m.step/(m.startup-1)
     if (m.pose==='upper' && a.frame>=m.startup/2) p.ducking=false
     p.burrow=m.id==='transparentrise' && a.frame<m.startup
     p.phase=m.id==='brownshift' && active(a) && !a.contact

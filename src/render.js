@@ -208,6 +208,10 @@ function fighter(ctx,g,p,debug) {
   ctx.save()
   ctx.lineCap='round'
   ctx.lineJoin='round'
+  if (p.color==='rainbow' && m?.technique && strike) {
+    for(const [i,tint] of ['#f43f5e80','#facc1580','#38bdf880'].entries())
+      line(ctx,strike.map(([u,v])=>[u-(i+1)*4*p.facing,v+3*i]),tint,5)
+  }
   if (p.marker) {
     const ghost=pose({...p.marker,grounded:true,status:{}},g.clock)
     ctx.save()

@@ -32,6 +32,7 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
   assert.doesNotMatch(log,/Falling back to in-memory DB/)
   const post=async (path,data)=>fetch(base+'/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
   const accounts=[]
+  let fighter='red'
   for(const username of ['Quartz','Cobalt']) {
     const data=await (await post('auth/register',{username,password:randomUUID()})).json()
     assert.ok(data.token,JSON.stringify(data))
@@ -45,11 +46,12 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
     await once(s,'connect')
     s.on('char:selectStart',({matchId})=>{
       s.emit('char:selected',{matchId,character:'rainbow'})
-      s.emit('char:selected',{matchId,character:'red'})
+      s.emit('char:selected',{matchId,character:fighter})
       s.emit('map:selected',{matchId,stage:'default'})
     })
   }
   for (const latency of [0,85]) {
+    fighter=latency?'green':'red'
     const [a,b]=sockets
     const results=sockets.map(s=>once(s,'match:result'))
     const starts=sockets.map(s=>once(s,'match:start'))
@@ -88,8 +90,8 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
     await delay(40)
     b.emit('queue:join',{})
     const [[{matchId,p1Char,p2Char}]]=await Promise.all(starts)
-    assert.equal(p1Char,'red')
-    assert.equal(p2Char,'red')
+    assert.equal(p1Char,fighter)
+    assert.equal(p2Char,fighter)
     const fake={matchId,token:accounts[1].token,p2Rounds:2,state:{health:1000,gameOver:true,matchWinnerText:'Team 2'}}
     b.emit('state:sync',fake)
     b.emit('match:end',fake)

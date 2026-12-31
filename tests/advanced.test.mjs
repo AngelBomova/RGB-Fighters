@@ -540,7 +540,7 @@ test('every fighter shares the same attack inputs on both keyboards and controll
       const move=p.action.move
       const kick=['kick','highKick','lowKick','axe','wheel','cartwheel','sweep','knee'].includes(move.pose)
       assert.equal(kick,i>=2,color+' '+command+' '+move.pose)
-      if(!dir) assert.equal(move.type,i%2?'Low':'High',color+' '+command)
+      if(!dir) assert.equal(move.type,color==='red' || (color==='pink' && i===3)?(i%2?'Low':'High'):['High','Mid','Low','Mid'][i],color+' '+command)
       if(command==='D1') {
         assert.equal(move.pose,'upper',color)
         assert.equal(move.damage,10,color)
@@ -548,7 +548,7 @@ test('every fighter shares the same attack inputs on both keyboards and controll
       }
       if(command==='D2') {
         assert.equal(move.pose,'cross',color)
-        assert.equal(move.startup,6,color)
+        assert.ok(color==='red'?move.startup===6:move.startup>=7 && move.startup<=10,color)
         assert.ok(!move.launch)
       }
     }

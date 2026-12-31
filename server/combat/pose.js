@@ -32,6 +32,14 @@ const throws={
   rainbow:   [-.72,55,-2.7,'heel',76],
 }
 
+// Stance, windup and shoulder rotation in local fighter coordinates.
+const form={
+  green:[-6,3,8], blue:[5,6,6], black:[9,9,15], white:[-8,1,4],
+  purple:[3,-4,17], yellow:[6,2,3], orange:[10,5,12], pink:[-5,-3,14],
+  brown:[2,11,9], gray:[0,2,5], transparent:[-12,7,16],
+  monochrome:[-2,0,10], rainbow:[4,-2,19],
+}
+
 export function pose(p,tick) {
   const a=p.action, m=a?.move, name=m?.pose
   const air=!p.grounded, walk=p.walk || 0
@@ -56,7 +64,7 @@ export function pose(p,tick) {
     fists=[[8,-66+squat],[16,-61+squat]]
     shoulder[0]-=p.blockstun?6:2
   }
-  let limb=null
+  let limb=null, strikingJoint=null
   if (a) {
     const progress=a.frame/m.total
     const reach=smooth((a.frame/m.startup-.26)/.74) * (1-smooth((a.frame-m.startup-m.active+1)/m.recovery))
@@ -118,6 +126,59 @@ export function pose(p,tick) {
       if (name==='wheel') feet[1][0]-=reach*17
       if (name==='backhand') fists[index][1]-=wind*18
       if (name==='cast') fists[0]=mix(fists[0],[29,-43],reach)
+      if (m.technique) {
+        const tech=m.technique
+        const [lean,dip,twist]=form[p.color] || form.brown
+        const body=reach+wind*.4
+        const arc=Math.sin(Math.PI*progress)
+        const rotation=Math.sin(progress*Math.PI*2)
+        const spin=['spin','spinElbow','spinPalm','circle','highSpin','twist','spiral','reverse','duckSweep'].includes(tech)
+        const crouch=m.type==='Low'
+        shoulder[0]+=lean*body-twist*wind
+        shoulder[1]+=dip*body+(crouch?10:0)*reach
+        pelvis[1]+=dip*body*.6
+        fists[1-index]=mix(fists[1-index],[lean-8,-55+dip+twist],body)
+        if (spin || tech==='alternate') {
+          shoulder[0]+=rotation*twist*(name==='upper'?wind:1)
+          fists[1-index][0]-=rotation*33
+          feet[1-index][0]+=rotation*19
+          ends[index][0]-=wind*28
+        }
+        if (tech==='lean' || tech==='slip' || tech==='retreat') shoulder[0]-=24*wind
+        if (tech==='duckSweep' || tech==='slip') shoulder[1]+=14*arc
+        if (tech==='slide' || tech==='mule') {
+          shoulder[0]-=17*arc
+          pelvis[1]+=12*arc
+          feet[1-index][0]-=13*arc
+        }
+        if (tech==='cartwheel') {
+          angle=Math.PI*2*smooth(progress)
+          fists=[[-17,-70],[18,-70]]
+          feet[1-index]=[-25,-6]
+          feet[index]=mix([25,0],turn([extent,37-height],-angle).map((n,i)=>n-(i?37:0)),reach)
+        }
+        if (tech==='leap' || tech==='leapHeel' || tech==='fly') {
+          lift=arc*13*(tech==='leap'?wind:1)
+          feet[1-index]=mix(feet[1-index],[-34,-16],arc)
+        }
+        if (tech==='side' || tech==='push' || tech==='fly') shoulder[0]-=18*reach
+        if (tech==='double') fists[1-index]=mix(fists[1-index],[extent-8,-height-9],reach)
+        if (tech==='shoulder' || tech==='body' || tech==='power') {
+          shoulder[0]+=reach*(tech==='shoulder'?6:13)
+          shoulder[1]+=wind*12
+        }
+        if (tech==='palm' || tech==='spear' || tech==='lunge') ends[index][1]+=18*wind
+        if (tech==='box' || tech==='jab' || tech==='compact') fists[1-index]=mix(fists[1-index],[15,-67],arc)
+        if (tech==='hook' || tech==='hookSweep' || tech==='backhand') ends[index][0]-=wind*26
+        if (tech==='diagonal' || tech==='lift' || tech==='flick') ends[index][1]+=wind*28
+        if (tech==='flick') ends[index][0]-=22*wind
+        if (tech==='crescent' || tech==='heel' || tech==='stomp' || tech==='snap' || tech==='hammer')
+          ends[index][1]-=wind*(tech==='snap'?19:36)
+        if (tech==='elbow' || tech==='spinElbow' || tech==='knee' || tech==='shoulder') {
+          strikingJoint=ends[index]
+          ends[index]=mix(strikingJoint,[strikingJoint[0]-25,strikingJoint[1]+(leg?23:-13)],reach)
+        }
+      }
       limb={leg,index}
     }
   }
@@ -225,10 +286,13 @@ export function pose(p,tick) {
       const t=smooth(p.victory/28),dir=i?1:-1
       return [[dir*6,shoulder[1]],[dir*(19+11*t),-49-12*t],end].map(world)
     }
-    const joint=bend(start,end,16,end[0]<start[0]?-1:1)
+    const joint=strikingJoint && !limb.leg && limb.index===i?strikingJoint:bend(start,end,16,end[0]<start[0]?-1:1)
     return [start,joint,end].map(world)
   })
-  const legs=feet.map(end=>[pelvis,bend(pelvis,end,21,-1),end].map(world))
+  const legs=feet.map((end,i)=>{
+    const knee=strikingJoint && limb.leg && limb.index===i?strikingJoint:bend(pelvis,end,21,-1)
+    return [pelvis,knee,end].map(world)
+  })
   const spine=[world(pelvis),world(shoulder),world(head)]
   const strike=limb && active(a) ? (limb.leg?legs:arms)[limb.index] : null
   // The head, torso and legs form the vulnerable core. Gloves never extend it.

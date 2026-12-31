@@ -97,7 +97,7 @@ export default function MoveList({stage='default',players,device,bindings,pins,s
     </div>
     {tab===0 && <p className="text-xs mb-2">Forward throw catches standing block, crouch block and grounded stun. Duck without blocking to evade it.</p>}
     {low && <p className="text-sm mb-2 text-blue-900">
-      <b>50/50</b> &middot; {commands(overhead.command)} overhead &middot; {commands(low.command)} low
+      <b>{overhead.hits.at(-1).startup===low.hits.at(-1).startup?'50/50':'Mix-up'}</b> &middot; {commands(overhead.command)} overhead &middot; {commands(low.command)} low
     </p>}
     <div className="overflow-auto rounded-xl border" style={{maxHeight:training ? 'clamp(125px, calc(90vh - 400px), 39vh)' : '39vh'}} ref={panel}>
       {tab===3 && <div className="p-6 bg-slate-950 text-white">
@@ -134,7 +134,9 @@ export default function MoveList({stage='default',players,device,bindings,pins,s
           {rows.flatMap((item,i)=>(item.hits || [item]).map((m,j)=>
           <tr key={i+'-'+j} className={(i%2?'bg-slate-50 ':'')+(j?'':'border-t')}>
             <td className="p-1">{!j && pinButton(item)}</td>
-            <td className="py-2 px-2 font-medium">{item.hits?(j+1)+'. ':''}{m.name}{m.cancel?' *':''}</td>
+            <td className="py-2 px-2 font-medium" title={m.technique && m.cancel ? 'Special cancel on contact through frame '+m.total : undefined}>
+              {!j && item.role && <div className="text-xs text-blue-800">{item.name}{item.hits.at(-1).launch?' (Starter)':item.role==='extend'?' (Extender)':''}</div>}
+              {item.hits?(j+1)+'. ':''}{m.name}{m.cancel?' *':''}</td>
             <td className="px-2 text-blue-800 font-medium">{j?'':commands(item.command)}</td>
             <td className="px-2">{item.hits?item.damage[j]:m.pellets?m.pellets+' x '+m.damage:m.chargeStep?m.damage+'+':m.ticks?m.ticks+' x '+m.drain:m.damage}</td>
             <td className="px-2">{m.id==='throw'?'High / Unblockable':m.id==='pinkplus'?'Mixed':m.type}</td>
