@@ -1,3 +1,4 @@
+import { ladderOutcome, ladderTime } from './ladder.js';
 import { selectScreenColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
 import { createMatch, teamLadderOpponents } from '../server/combat/match.js';
@@ -220,7 +221,8 @@ function FighterGame() {
   const [, setLadderLoss] = useState(false);
   const [ladderWin, setLadderWin] = useState(false);
   const [ladderOppOrder, setLadderOppOrder] = useState([]);
-  const ladderAchievementSentRef = useRef("");
+  const ladderRun=useRef({});
+  const [completionTime,setCompletionTime]=useState('');
   const [ladderExitConfirmOpen, setLadderExitConfirmOpen] = useState(false);
 
   const canvasRef = useRef(null);
@@ -905,19 +907,11 @@ const toggleFullscreen = async () => {
   const currentRecord = `${Number(lobbyRecord?.wins) || 0}W - ${Number(lobbyRecord?.losses) || 0}L`;
   const currentWlr = formatWlrValue(lobbyRecord?.wins, lobbyRecord?.losses);
 
-  useEffect(() => {
-    if (mode !== "ladder" || !gameOver || matchWinnerText !== "Team 1" || ladderIndex !== LADDER_BOSS_INDEX) return;
-    const authToken = token || (typeof localStorage !== "undefined" ? localStorage.getItem("rgb_token") : null);
-    if (!authToken || !p1Color || (!teamSetup && difficulty !== "hard")) return;
-
-    const achievementKey = `ladder:${p1Color}:${difficulty}`;
-    if (ladderAchievementSentRef.current === achievementKey) return;
-    ladderAchievementSentRef.current = achievementKey;
-
-    api.unlockLadderAchievement(authToken, p1Color, difficulty, !!teamSetup)
-      .then(refreshAchievements)
-      .catch(() => {});
-  }, [mode, gameOver, matchWinnerText, ladderIndex, p1Color, difficulty, token, teamSetup]);
+  const saveLadder = (ultimate=false) => {
+    if (!token || !offlineColor || (!teamSetup && difficulty!=='hard')) return;
+    api.unlockLadderAchievement(token,offlineColor,difficulty,!!teamSetup,ultimate)
+      .then(refreshAchievements).catch(()=>{});
+  };
 
   const shuffle = (arr) => {
     const a = [...arr];
@@ -1037,7 +1031,7 @@ const toggleFullscreen = async () => {
       const isSubBoss = idx === LADDER_SUBBOSS_INDEX;
       const isLast = idx === LADDER_BOSS_INDEX;
 
-      const oppColor = isLast ? "monochrome" : isSubBoss ? "transparent" : ladderOppOrder[idx] || randPick(LADDER_POOL_COLORS);
+      const oppColor = idx===LADDER_TOTAL_MATCHES ? "ultimate" : isLast ? "monochrome" : isSubBoss ? "transparent" : ladderOppOrder[idx] || randPick(LADDER_POOL_COLORS);
       const diffByStep = idx <= 0 ? "easy" : idx <= 3 ? "medium" : "hard";
 
       return {
@@ -1195,7 +1189,8 @@ const toggleFullscreen = async () => {
     setLadderLoss(false);
     setLadderWin(false);
     setLadderOppOrder([]);
-    ladderAchievementSentRef.current = "";
+    ladderRun.current={};
+    setCompletionTime('');
 
     resetAll();
   };
@@ -1227,7 +1222,8 @@ const toggleFullscreen = async () => {
     setLadderLoss(false);
     setLadderWin(false);
     setLadderOppOrder([]);
-    ladderAchievementSentRef.current = "";
+    ladderRun.current={};
+    setCompletionTime('');
 
     resetAll();
 
@@ -1336,9 +1332,26 @@ const toggleFullscreen = async () => {
       setGameOver(over || state.phase === "round");
       setMatchWinnerText(over ? "Team " + state.winner : null);
       setRoundWinnerText(state.winner ? "Team " + state.winner + " won the round" : "Draw");
-      if (over && mode==="ladder" && ladderIndex===LADDER_BOSS_INDEX && state.winner===1) {
-        setLadderWin(true);
-        setMenuStep("ladder_result");
+      const run=ladderRun.current;
+      if (mode==='ladder' || (mode==='online2v2' && teamLevel)) run.start ??= performance.now();
+      if (over && mode==='online2v2' && teamLevel===10 && state.winner===1)
+        setCompletionTime(ladderTime(performance.now()-run.start));
+      if (over && mode==='ladder') {
+        const result=ladderOutcome(ladderIndex,!!teamSetup,state,run.transparent);
+        if (result==='transparent') run.transparent=true;
+        if (ladderIndex===LADDER_BOSS_INDEX && state.winner===1) {
+          setCompletionTime(ladderTime(performance.now()-run.start));
+          saveLadder();
+        }
+        if (result==='bonus') {
+          setLadderIndex(LADDER_TOTAL_MATCHES);
+          setStage(randStage());
+          resetAll();
+        } else if (result==='complete' || result==='ultimate') {
+          if (result==='ultimate') saveLadder(true);
+          setLadderWin(true);
+          setMenuStep("ladder_result");
+        }
       }
       if (over) { setPins([]); setSettingsOpen(false); }
     }
@@ -2044,6 +2057,13 @@ const toggleFullscreen = async () => {
                     <div className="text-xs text-gray-500 font-light">Win all 10 battles in the 2v2 Ladder on any difficulty.</div>
                   </div>
                   <Medal filled={hasAchievement("ladder:team")} color="#facc15" label="2v2" />
+                </div>
+                <div className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-lg font-light">Ultimate Champion</div>
+                    <div className="text-xs text-gray-500">{hasAchievement('ladder:ultimate:hard')?'Defeated The Ultimate RGB Fighter in the Hard 1v1 Ladder.':'Secret achievement'}</div>
+                  </div>
+                  <Medal filled={hasAchievement('ladder:ultimate:hard')} color="#22c55e" label="RGB" />
                 </div>
                 {LADDER_POOL_COLORS.map((color) => (
                   <div key={color} className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
@@ -2861,9 +2881,14 @@ const toggleFullscreen = async () => {
   }
 
   if (menuStep === "playing") {
-    const ladderLabel = teamLevel && mode==="online2v2" ? `Team Ladder ${teamLevel} / 10` : mode === "ladder" ? `Ladder Match ${ladderIndex + 1} / ${LADDER_TOTAL_MATCHES}` : null;
+    const ladderLabel = teamLevel && mode==="online2v2" ? `Team Ladder ${teamLevel} / 10` : mode === "ladder" && ladderIndex<LADDER_TOTAL_MATCHES ? `Ladder Match ${ladderIndex + 1} / ${LADDER_TOTAL_MATCHES}` : null;
 
     const onExit = () => {
+      if (mode === "ladder" && ladderIndex===LADDER_TOTAL_MATCHES) {
+        setLadderWin(true);
+        setMenuStep("ladder_result");
+        return;
+      }
       if (mode === "ladder") {
         setLadderExitConfirmOpen(true);
         return;
@@ -2992,7 +3017,7 @@ const toggleFullscreen = async () => {
                 {teamResult ? (
                   <>
                     {ladderComplete ? (
-                      <strong className="self-center text-green-800">Team Ladder complete!</strong>
+                      <strong className="self-center text-green-800">Team Ladder complete! {completionTime}</strong>
                     ) : liveMatch?.slot==="p1" ? (
                       <button className="bg-blue-700 text-white rounded-2xl px-6 py-3 hover:bg-blue-800"
                         onClick={()=>socketRef.current?.emit('ladder:continue',{matchId:liveMatch.matchId})}>
@@ -3045,6 +3070,7 @@ const toggleFullscreen = async () => {
           {ladderWin ? (
             <>
               <p className="text-lg font-light text-gray-600">You are the Ultimate RGB Fighter!</p>
+              <p className="text-lg tabular-nums">Completion time {completionTime}</p>
               <LadderChampion outfit={outfits[offlineColor]} color={offlineColor} />
               <div className="flex flex-wrap gap-3 justify-center">
               <button onClick={goHome} className="rounded-2xl px-6 py-3 border border-gray-300 hover:bg-gray-50">Return to Home</button>

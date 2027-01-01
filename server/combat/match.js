@@ -336,7 +336,7 @@ function sampleFighter(g,p,keys) {
 export function step(g,inputs={}) {
   if (g.phase==='over') return
   g.tick++
-  for (const p of g.fighters) if (p.color==='ultimate') p.hex=['#ff2020','#10da43','#245aff'][Math.floor(g.tick/24)%3]
+  for (const p of g.fighters) if (p.color==='ultimate' || p.originalColor==='ultimate') p.rgbTick=g.tick
   if (g.secondChance) g.secondChance--
   if (g.phase==='fatal') {
     if (--g.remaining<=0) finish(g)
@@ -515,5 +515,5 @@ export function snapshot(g) {
   })
   return {tick,clock,time,phase,remaining,winner,rounds,fighters,effects,stop,secondChance:g.secondChance,fatal:g.fatal,drill:g.drill,
     shots:shots.map(b=>({type:b.type,x:b.x,y:b.y,vx:b.vx,color:b.color,radius:b.radius,
-      width:b.width,height:b.height,delay:b.delay})),sounds:g.sounds.splice(0)}
+      rgb:b.rgb,width:b.width,height:b.height,delay:b.delay})),sounds:g.sounds.splice(0)}
 }

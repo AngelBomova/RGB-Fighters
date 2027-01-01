@@ -1,3 +1,5 @@
+import { ladderOutcome, ladderTime } from '../src/ladder.js'
+import { rgbGradient } from '../src/projectiles.js'
 import { sample, nextAttack } from '../server/combat/input.js'
 import { renderFatal } from '../src/fatal.js'
 import { onSpecialHit } from '../server/combat/specials.js'
@@ -378,9 +380,9 @@ test('Shared commands are intentional and each launcher allows an air catch',()=
   }
 })
 
-test('boss damage rounds up once after combo and status modifiers, including projectiles',()=>{
+test('boss normals scale but specials and projectiles keep base damage',()=>{
   for (const [color,rate,damage] of [
-    ['transparent',120,[15,11,9]],['monochrome',150,[5,18,26]],['rainbow',200,[6,0,66]]
+    ['transparent',120,[12,9,7]],['monochrome',150,[3,12,17]],['rainbow',200,[3,0,32]]
   ]) {
     const book=books[color]
     assert.deepEqual(book.specials.map(m=>m.damage),damage)
@@ -392,7 +394,7 @@ test('boss damage rounds up once after combo and status modifiers, including pro
     p.status.weaken=60
     q.combo={owner:p.id,hits:1,damage:3,uppercuts:0}
     resolve(g,[{p,q,m,projectile:true}])
-    assert.equal(100-q.health,Math.ceil(m.baseDamage*rate*44/10000))
+    assert.equal(100-q.health,Math.floor(m.damage*44/100))
     const d=duel(color)
     d.q.blocking=true
     resolve(d.g,[{p:d.p,q:d.q,m:book.normals.D1}])
@@ -527,7 +529,7 @@ test('Gray can walk through hammer swings, and Monochrome deals throw damage on 
     assert.equal(q.health,100)
     step(g,{p2:{breaker:escape}})
     advance(g,40)
-    assert.equal(q.health,escape?100:74)
+    assert.equal(q.health,escape?100:83)
     assert.ok(q.grounded && !q.thrown)
   }
 })
@@ -710,7 +712,7 @@ test('Ground pound renders from online state and protects Transparent through re
   const pound=books.transparent.specials.find(m=>m.id==='transparentpound')
   enter(g,pound)
   advance(g,pound.startup-1)
-  assert.equal(q.health,89)
+  assert.equal(q.health,91)
   assert.ok(q.status.freeze)
   const ctx=new Proxy({},{get:()=>()=>{}})
   for (const [name,value] of Object.entries({window:{devicePixelRatio:1},innerWidth:900,innerHeight:500})) {
@@ -720,7 +722,7 @@ test('Ground pound renders from online state and protects Transparent through re
   render({getContext:()=>ctx,style:{}},snapshot(g),g.platforms,{})
   advance(g,pound.total)
   assert.equal(p.action,null)
-  assert.equal(q.health,89)
+  assert.equal(q.health,91)
 })
 
 test('Ground pound resists hits, projectiles and throws until recovery ends',()=>{
@@ -1054,11 +1056,17 @@ test('Ultimate stays out of selection and resolves every overlapping special and
   }
 })
 
-test('Mimic excludes the four ladder elites and Ultimate reverts after losing its copied form',()=>{
-  const g=finalTeam(), [brown,red,,ultimate]=g.fighters
+test('Mimic excludes only Ultimate and Ultimate reverts after losing its copied form',()=>{
+  const g=finalTeam(), [,red,,ultimate]=g.fighters
   const mimic=books.brown.specials[2]
   for(const color of ['transparent','monochrome','rainbow','ultimate']){
+    const brown=finalTeam().fighters[0]
+    brown.username='Quartz'
     onSpecialHit(g,brown,{...red,color},mimic)
+    assert.equal(brown.username,'Quartz')
+    assert.equal(brown.color,color==='ultimate'?'brown':color)
+    assert.equal(brown.originalColor || brown.color,'brown')
+    resolve(g,[{p:red,q:brown,m:books.red.normals[2]}])
     assert.equal(brown.color,'brown')
   }
   onSpecialHit(g,ultimate,red,mimic)
@@ -1081,4 +1089,32 @@ test('both Ultimate finishers render from serialized frames',()=>{
       renderFatal(ctx,JSON.parse(JSON.stringify(snapshot(g))),null,(_,p)=>p.hex)
     }
   }
+})
+
+test('only two solo Fatal Errors unlock a single bonus match and both outcomes finish the run',()=>{
+  for(const variant of [1,2]){
+    const fatal={actor:'p1',target:'ai1',variant}
+    const win={winner:1,fatal}
+    assert.equal(ladderOutcome(8,false,win),'transparent')
+    assert.equal(ladderOutcome(9,false,win,true),'bonus')
+    assert.equal(ladderOutcome(9,false,win,false),'complete')
+    assert.equal(ladderOutcome(9,true,win,true),'complete')
+    assert.equal(ladderOutcome(9,false,{winner:1},true),'complete')
+    assert.equal(ladderOutcome(9,false,{winner:1,fatal:{...fatal,stage:'sky'}},true),'complete')
+    assert.equal(ladderOutcome(9,false,{winner:2},true),'retry')
+    assert.equal(ladderOutcome(10,false,{winner:2},true),'complete')
+    assert.equal(ladderOutcome(10,false,win,true),'ultimate')
+  }
+  assert.equal(ladderTime(3754999),'01:02:34')
+})
+
+test('RGB gradients vary smoothly along the fighter and loop after six seconds',()=>{
+  const stops=t=>{
+    const colors=[]
+    rgbGradient({createLinearGradient:()=>({addColorStop:(_,color)=>colors.push(color)})},t,0,0,0,77)
+    return colors
+  }
+  assert.ok(new Set(stops(0)).size>8)
+  assert.notDeepEqual(stops(0),stops(120))
+  assert.deepEqual(stops(0),stops(360))
 })

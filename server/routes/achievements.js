@@ -91,6 +91,10 @@ router.post('/ladder', verifyToken, async (req, res) => {
       return res.status(400).json({ error: 'Invalid ladder achievement' });
     }
 
+    if (req.body?.ultimate === true) {
+      if (team || !hard) return res.status(400).json({error:'Requires solo Hard ladder'});
+      await unlockAchievement(req.userId,'ladder:ultimate:hard');
+    }
     if (team) await unlockAchievement(req.userId,'ladder:team');
     if (hard) await unlockAchievement(req.userId, `ladder:${color}:${difficulty}`);
     res.json({ ok: true });

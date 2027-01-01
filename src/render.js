@@ -2,7 +2,7 @@ import { drawPractice } from './practice.js'
 import { renderFatal, drawScattergun } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
 import { fatalHold, active, chargeDamage, chargeRadius } from '../server/combat/moves.js'
-import { drawProjectile } from './projectiles.js'
+import { drawProjectile, rgbGradient } from './projectiles.js'
 
 function line(ctx,points,color,width) {
   ctx.beginPath()
@@ -20,6 +20,7 @@ function circle(ctx,x,y,r,color,stroke=0) {
 }
 
 function paint(ctx,p,x,y,w,h) {
+  if (p.color==='ultimate' || p.originalColor==='ultimate') return rgbGradient(ctx,p.rgbTick || 0,x,y,w,h)
   const colors=p.color==='rainbow'?['#fe4545','#ff9e22','#ffdf35','#22db86','#4693ff','#bf58ff']:
     p.color==='monochrome'?['#101525','#909bae','#fff','#212939']:null
   if (!colors) return p.hex
@@ -208,25 +209,28 @@ function fighter(ctx,g,p,debug) {
   ctx.save()
   ctx.lineCap='round'
   ctx.lineJoin='round'
+  const rgb=p.color==='ultimate' || p.originalColor==='ultimate'
+  if (rgb && strike) line(ctx,strike,color,18)
   if (p.color==='rainbow' && m?.technique && strike) {
     for(const [i,tint] of ['#f43f5e80','#facc1580','#38bdf880'].entries())
       line(ctx,strike.map(([u,v])=>[u-(i+1)*4*p.facing,v+3*i]),tint,5)
   }
   if (p.marker) {
+    const marker=rgb?rgbGradient(ctx,g.tick,p.marker.x,p.marker.y-77,0,77):'#f9a8d4'
     const ghost=pose({...p.marker,grounded:true,status:{}},g.clock)
     ctx.save()
     ctx.globalAlpha=.6
     for (const limb of [...ghost.legs,ghost.spine,...ghost.arms]) {
-      line(ctx,limb,'#f9a8d4',12)
-      line(ctx,limb,'#831843',8)
+      line(ctx,limb,marker,12)
+      line(ctx,limb,rgb?marker:'#831843',8)
     }
-    circle(ctx,...ghost.spine[2],11,'#831843')
-    circle(ctx,...ghost.spine[2],11,'#f9a8d4',2)
+    circle(ctx,...ghost.spine[2],11,rgb?marker:'#831843')
+    circle(ctx,...ghost.spine[2],11,marker,2)
     ctx.restore()
   }
   if (p.tether || p.pull) {
     const t=g.fighters.find(f=>f.id===(p.tether || p.pull))
-    if (t) line(ctx,[spine[1],[t.x,t.y-37]],'#f97316',2)
+    if (t) line(ctx,[spine[1],[t.x,t.y-37]],rgb || t.rgbTick?rgbGradient(ctx,g.tick,p.x,p.y,t.x-p.x,t.y-p.y):'#f97316',2)
   }
   ctx.fillStyle='#02061745'
   ctx.beginPath()
@@ -268,7 +272,7 @@ function fighter(ctx,g,p,debug) {
     ctx.scale(p.facing,1)
     const drop=id==='downshot'
     drawScattergun(ctx,drop?[10,-57-recoil*6]:[4-recoil*7,-48],
-      drop?[3,0-recoil*7]:[68-recoil*7,-41-recoil*9],age>=0 && age<4 && !p.action.pullTarget)
+      drop?[3,0-recoil*7]:[68-recoil*7,-41-recoil*9],age>=0 && age<4 && !p.action.pullTarget,rgb?g.tick:null)
     ctx.restore()
   }
   if (p.dizzy) for(let i=0;i<3;i++) {
@@ -280,23 +284,23 @@ function fighter(ctx,g,p,debug) {
     const radius=p.breakTime?42+2*(18-p.breakTime):43
     const tint=p.status.armor?'#eab451':p.form?'#a16207':id==='parry'?'#ec4899':id==='reflect'?'#facc15':'#48bcff'
     circle(ctx,p.x,p.y-36,radius,tint+'44')
-    circle(ctx,p.x,p.y-36,radius,tint,2.5)
+    circle(ctx,p.x,p.y-36,radius,rgb?color:tint,2.5)
   }
   if (id==='reflect' && active(p.action)) {
     const x=p.x+p.facing*29
     line(ctx,[[x,p.y-70],[x,p.y-7]],'#854d0e',11)
-    line(ctx,[[x,p.y-70],[x,p.y-7]],'#facc15',8)
+    line(ctx,[[x,p.y-70],[x,p.y-7]],rgb?color:'#facc15',8)
   }
   if (p.status.poison || p.status.amplify || p.status.weaken || p.status.seal || p.status.boost ||
       p.status.haste || p.status.noJump || p.flakes.length) {
     const tint=p.status.poison?'#4ade80':p.status.amplify || p.status.boost?'#c084fc':
       p.status.seal?'#0f172a':p.status.haste?'#fb923c':'#bae6fd'
-    for(let i=0;i<6;i++) circle(ctx,p.x+24*Math.sin(i+g.clock*.12),p.y-(i*13+g.clock)%78,3,tint)
+    for(let i=0;i<6;i++) circle(ctx,p.x+24*Math.sin(i+g.clock*.12),p.y-(i*13+g.clock)%78,3,rgb?color:tint)
   }
   if (!armed && m?.special && p.action.frame<m.startup) {
     const charge=p.action.frame/m.startup
     if (m.chargeStep) {
-      circle(ctx,...arms[1][2],chargeRadius(p.action),'#111827')
+      circle(ctx,...arms[1][2],chargeRadius(p.action),rgb?color:'#111827')
       circle(ctx,...arms[1][2],chargeRadius(p.action),'#e2e8f0',2)
       const value=String(chargeDamage(p.action))
       ctx.textAlign='center';ctx.font='900 19px Arial'
@@ -305,7 +309,7 @@ function fighter(ctx,g,p,debug) {
       ctx.fillText(value,p.x,p.y-94)
     } else if (id==='yellowspear') {
       circle(ctx,...arms[1][2],4+charge*5,ink)
-      circle(ctx,...arms[1][2],2+charge*5,'#facc15')
+      circle(ctx,...arms[1][2],2+charge*5,rgb?color:'#facc15')
     } else circle(ctx,...arms[1][2],4+charge*10,color,2)
     if (m.type==='Unblockable') {
       circle(ctx,p.x,p.y-36,48-charge*10,'#ffbe37',2)
@@ -341,12 +345,13 @@ export function drawChampion(canvas,p,tick) {
 
 function hud(ctx,g,p,index) {
   const right=p.team===2,x=right?650:30,y=14+index*69
-  const name=p.color==='ultimate'?'The Ultimate RGB Fighter':p.color[0].toUpperCase()+p.color.slice(1)
+  const identity=p.originalColor || p.color
+  const name=identity==='ultimate'?'The Ultimate RGB Fighter':identity[0].toUpperCase()+identity.slice(1)
   ctx.fillStyle='#fffffff2'
   ctx.fillRect(x,y,220,61)
   ctx.strokeStyle='#111827';ctx.lineWidth=2.5;ctx.strokeRect(x,y,220,61)
   ctx.fillStyle='#111827';ctx.font='900 13px Arial'
-  if (p.color==='ultimate') ctx.fillText(name,x+8,y+16,147)
+  if (identity==='ultimate') ctx.fillText(name,x+8,y+16,147)
   else ctx.fillText(name+'  ·  '+(p.username || (p.dummy?'Dummy':p.id.toUpperCase())),x+8,y+16,147)
   ctx.textAlign='right'
   const hp=p.dizzy?0:Math.max(0,p.health)
@@ -458,11 +463,12 @@ export function render(canvas,g,terrain,image,training) {
     }
   }
   for(const e of g.effects) {
-    if (e.blast) circle(ctx,e.x,e.y,e.radius ? e.radius*(1-(e.life-1)/26) : (15-e.life)*5,e.color,4)
+    const effect=e.rgb?rgbGradient(ctx,g.clock,e.x-20,e.y-20,40,40):e.color
+    if (e.blast) circle(ctx,e.x,e.y,e.radius ? e.radius*(1-(e.life-1)/26) : (15-e.life)*5,effect,4)
     else for(let i=0;i<8;i++) {
       const a=i*.785+e.life*.055
       const at=d=>[e.x+Math.cos(a)*d,e.y+Math.sin(a)*d]
-      line(ctx,[at(12-e.life),at(28-e.life)],e.color,e.life*.38)
+      line(ctx,[at(12-e.life),at(28-e.life)],effect,e.life*.38)
     }
   }
   ctx.restore()

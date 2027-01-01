@@ -1,10 +1,22 @@
 const RAINBOW_COLORS = ["#ef4444", "#f97316", "#facc15", "#22c55e", "#3b82f6", "#a855f7", "#f8fafc"];
 const MONOCHROME_COLORS = ["#020617", "#4b5563", "#9ca3af", "#f8fafc"];
+export function rgbGradient(ctx,tick,x,y,w,h) {
+  const gradient=ctx.createLinearGradient(x,y,x+w,y+h)
+  for(let i=0;i<=12;i++){
+    const phase=tick/360+i/16
+    const channels=[0,1,2].map(k=>Math.round(35+220*Math.pow(.5+.5*Math.cos(2*Math.PI*(phase-k/3)),2)))
+    gradient.addColorStop(i/12,'rgb('+channels.join(',')+')')
+  }
+  return gradient
+}
+
 export function drawProjectile(ctx,proj,clock) {
   ctx.save();
+  const r=proj.radius || 10
+  const rgb=proj.rgb && rgbGradient(ctx,clock,proj.x-r,proj.y-r,r*2,r*2)
 
   if (proj.type === "greenresidue") {
-    ctx.fillStyle = "rgba(22,163,74,0.62)";
+    ctx.fillStyle = rgb || "rgba(22,163,74,0.62)";
     ctx.beginPath();
     ctx.ellipse(proj.x, proj.y - 3, proj.radius || 60, 11, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -16,7 +28,7 @@ export function drawProjectile(ctx,proj,clock) {
   }
 
   if (proj.type === "graypeak") {
-    ctx.fillStyle = "#6b7280";
+    ctx.fillStyle = rgb || "#6b7280";
     ctx.strokeStyle = "#1f2937";
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -33,7 +45,7 @@ export function drawProjectile(ctx,proj,clock) {
   }
 
   if (proj.type === "snowflake") {
-    ctx.fillStyle = "rgba(96,165,250,0.22)";
+    ctx.fillStyle = rgb || "rgba(96,165,250,0.22)";
     ctx.beginPath();
     ctx.arc(proj.x, proj.y, proj.radius + 7, 0, Math.PI * 2);
     ctx.fill();
@@ -45,7 +57,7 @@ export function drawProjectile(ctx,proj,clock) {
       ctx.lineTo(proj.x + Math.cos(angle) * proj.radius, proj.y + Math.sin(angle) * proj.radius);
       ctx.stroke();
     }
-    ctx.strokeStyle = "#dbeafe";
+    ctx.strokeStyle = rgb || "#dbeafe";
     ctx.lineWidth = 4;
     for (let angle = 0; angle < Math.PI; angle += Math.PI / 3) {
       ctx.beginPath();
@@ -64,7 +76,7 @@ export function drawProjectile(ctx,proj,clock) {
     gradient.addColorStop(0, "rgba(254,240,138,0.12)");
     gradient.addColorStop(0.45, "rgba(250,204,21,0.76)");
     gradient.addColorStop(1, "rgba(202,138,4,0.95)");
-    ctx.fillStyle = gradient;
+    ctx.fillStyle = rgb || gradient;
     ctx.fillRect(proj.x - waveWidth / 2, proj.y - waveHeight, waveWidth, waveHeight);
     ctx.strokeStyle = "#a16207";
     ctx.lineWidth = 3;
@@ -94,7 +106,7 @@ export function drawProjectile(ctx,proj,clock) {
     ctx.moveTo(proj.x - direction * 18, proj.y);
     ctx.lineTo(proj.x + direction * 14, proj.y);
     ctx.stroke();
-    ctx.fillStyle = "#fb923c";
+    ctx.fillStyle = rgb || "#fb923c";
     ctx.beginPath();
     ctx.moveTo(proj.x + direction * 18, proj.y);
     ctx.lineTo(proj.x + direction * 8, proj.y - 7);
@@ -113,7 +125,7 @@ export function drawProjectile(ctx,proj,clock) {
     ctx.lineTo(proj.x + Math.sign(proj.vx || 1) * 18, proj.y);
     ctx.stroke();
 
-    ctx.strokeStyle = "#facc15";
+    ctx.strokeStyle = rgb || "#facc15";
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(proj.x - Math.sign(proj.vx || 1) * 18, proj.y);
@@ -126,7 +138,7 @@ export function drawProjectile(ctx,proj,clock) {
   if (proj.type === "rainbowball") {
     const colors = RAINBOW_COLORS;
     for (let i = colors.length - 1; i >= 0; i--) {
-      ctx.fillStyle = colors[(i + Math.floor((clock * 1000/60) / 90)) % colors.length];
+      ctx.fillStyle = rgb || colors[(i + Math.floor((clock * 1000/60) / 90)) % colors.length];
       ctx.beginPath();
       ctx.arc(proj.x, proj.y, Math.max(2, proj.radius - i * 0.7), 0, Math.PI * 2);
       ctx.fill();
@@ -143,7 +155,7 @@ export function drawProjectile(ctx,proj,clock) {
   if (proj.type === "monochromeball") {
     const colors = MONOCHROME_COLORS;
     for (let i = colors.length - 1; i >= 0; i--) {
-      ctx.fillStyle = colors[(i + Math.floor((clock * 1000/60) / 110)) % colors.length];
+      ctx.fillStyle = rgb || colors[(i + Math.floor((clock * 1000/60) / 110)) % colors.length];
       ctx.beginPath();
       ctx.arc(proj.x, proj.y, Math.max(2, proj.radius - i * 1.1), 0, Math.PI * 2);
       ctx.fill();
@@ -162,7 +174,7 @@ export function drawProjectile(ctx,proj,clock) {
     gradient.addColorStop(0, "rgba(2,6,23,0.95)");
     gradient.addColorStop(0.45, "rgba(156,163,175,0.78)");
     gradient.addColorStop(1, "rgba(248,250,252,0.9)");
-    ctx.fillStyle = gradient;
+    ctx.fillStyle = rgb || gradient;
     ctx.beginPath();
     ctx.ellipse(proj.x, proj.y, proj.radius * 1.8, proj.radius * 0.8, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -176,7 +188,7 @@ export function drawProjectile(ctx,proj,clock) {
   }
 
   if (proj.type === "pinkplus") {
-    ctx.fillStyle = "#ec4899";
+    ctx.fillStyle = rgb || "#ec4899";
     ctx.strokeStyle = "#831843";
     ctx.lineWidth = 2;
     ctx.fillRect(proj.x - 3, proj.y - proj.radius, 6, proj.radius * 2);
@@ -196,7 +208,7 @@ export function drawProjectile(ctx,proj,clock) {
       ctx.ellipse(proj.x, proj.y, proj.radius + i * 5, Math.max(4, proj.radius - i * 2), (swirl + i) * 0.8, 0, Math.PI * 1.7);
       ctx.stroke();
     }
-    ctx.fillStyle = "rgba(156,163,175,0.45)";
+    ctx.fillStyle = rgb || "rgba(156,163,175,0.45)";
     ctx.beginPath();
     ctx.ellipse(proj.x, proj.y, proj.radius * 1.5, proj.radius * 0.75, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -205,7 +217,7 @@ export function drawProjectile(ctx,proj,clock) {
   }
 
   if (proj.type === "brownshift") {
-    ctx.fillStyle = "#92400e";
+    ctx.fillStyle = rgb || "#92400e";
     ctx.fillRect(proj.x - 10, proj.y - 15, 20, 30);
     ctx.strokeStyle = "#1c0a00";
     ctx.lineWidth = 3;
@@ -214,7 +226,7 @@ export function drawProjectile(ctx,proj,clock) {
     return;
   }
 
-  ctx.fillStyle = proj.color;
+  ctx.fillStyle = rgb || proj.color;
   ctx.beginPath();
   ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
   ctx.fill();

@@ -162,14 +162,14 @@ export async function respondGameInvite(token, inviteId, action) {
   });
 }
 
-export async function unlockLadderAchievement(token, color, difficulty, team=false) {
+export async function unlockLadderAchievement(token, color, difficulty, team=false, ultimate=false) {
   return request('/api/achievements/ladder', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ color, difficulty, team }),
+    body: JSON.stringify({ color, difficulty, team, ultimate }),
   });
 }
 

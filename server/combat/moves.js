@@ -293,7 +293,7 @@ const specials = {
   rainbow: [
     special('BF2','rainbowball','Prism turret','High',3,24,180,24,600,{homing:true,speed:12}),
     special('DD2','summon','Call ally','Self',0,36,1,20,1200,guard),
-    special('DB1','rainbowgrenade','Prism grenade','Unblockable',33,32,1,24,300,{launch:25}),
+    special('DB1','rainbowgrenade','Prism grenade','Unblockable',32,32,1,24,300,{launch:25}),
   ],
 }
 
@@ -320,7 +320,7 @@ export const books = Object.fromEntries(roster.map(color => {
   const rate=damageRates[color]
   if (rate) {
     // String openers share their normal's move object.
-    const moves=new Set([...Object.values(base),...strings.flatMap(r=>r.hits),...specials[color],grab])
+    const moves=new Set([...Object.values(base),...strings.flatMap(r=>r.hits),grab])
     for (const m of moves) {
       if (!m.damage) continue
       m.baseDamage=m.damage

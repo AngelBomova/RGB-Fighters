@@ -1,3 +1,4 @@
+import { rgbGradient } from './projectiles.js'
 import { fatalDuration, stageFinishers } from '../server/combat/moves.js'
 
 // A frame-addressable cutscene. Every client draws the same pose and debris
@@ -37,7 +38,7 @@ function polygon(c,color,...pts) {
   c.fill()
 }
 // Local artwork spans 120 units from the shoulder to the flash.
-export function drawScattergun(c,origin,muzzle,flash=false) {
+export function drawScattergun(c,origin,muzzle,flash=false,tick=null) {
   const dx=muzzle[0]-origin[0],dy=muzzle[1]-origin[1]
   const size=Math.hypot(dx,dy)/120
   c.save()
@@ -46,7 +47,8 @@ export function drawScattergun(c,origin,muzzle,flash=false) {
   c.scale(size,size)
   const ink='#101624'
   polygon(c,ink,[-6,-8],[28,-8],[48,1],[36,25],[25,24],[27,10],[-6,18])
-  polygon(c,'#a34a21',[-2,-4],[26,-4],[36,1],[1,12])
+  const rgb=tick===null?null:rgbGradient(c,tick,0,0,120,0)
+  polygon(c,rgb || '#a34a21',[-2,-4],[26,-4],[36,1],[1,12])
   polygon(c,'#f59e42',[0,-4],[25,-4],[29,0],[0,2])
   c.fillStyle=ink
   c.fillRect(29,-12,91,16)
@@ -55,7 +57,7 @@ export function drawScattergun(c,origin,muzzle,flash=false) {
   c.fillRect(34,-9,83,4)
   c.fillStyle='#354158'
   c.fillRect(34,-4,27,12)
-  c.fillStyle='#ff922e'
+  c.fillStyle=rgb || '#ff922e'
   c.fillRect(39,-2,15,4)
   c.fillRect(66,1,29,9)
   c.fillRect(111,-16,6,5)
@@ -185,7 +187,10 @@ function stage(c,t,color) {
   c.save()
   c.globalAlpha=ease((t-5)/22)
   glow(c,460,325,335,'#26334d')
-  glow(c,445,398,260,color+'45')
+  if (color==='ultimate') {
+    for(const [i,tint] of ['#ff283645','#12da5045','#246bff45'].entries())
+      glow(c,450+130*Math.sin(t/70+i*tau/3),398,260,tint)
+  } else glow(c,445,398,260,color+'45')
   const horizon=c.createLinearGradient(0,0,900,0)
   horizon.addColorStop(0,'transparent')
   horizon.addColorStop(.5,'#bacbe6')
@@ -204,7 +209,7 @@ export function renderFatal(c,g,drawFighter,paint,image) {
   const t=g.phase==='fatal'?fatalDuration-g.remaining:fatalDuration
   const color=p.color==='black'?'#56647f':p.hex
   c.lineCap=c.lineJoin='round'
-  stage(c,t,color)
+  stage(c,t,p.color==='ultimate'?'ultimate':color)
   if (g.phase!=='fatal') {
     const age=p.victory
     const display=(g.fighters.length===2 && p.username) || 'Team '+g.winner
@@ -259,7 +264,7 @@ export function renderFatal(c,g,drawFighter,paint,image) {
   }
   if (p.color==='ultimate') {
     const rgb=['#ff3030','#13ee58','#346cff']
-    const ink=rgb[Math.floor(t/24)%3]
+    const ink=rgbGradient(c,t,0,-190,0,190)
     if (g.fatal.variant!==2) {
       // Channel Collapse: pull the three silhouettes apart, then recombine.
       const split=phase(52,112)-phase(155,192)
@@ -286,7 +291,7 @@ export function renderFatal(c,g,drawFighter,paint,image) {
       c.save()
       c.translate(x,y)
       if (t>33) {
-        orb(c,0,0,r+3,ink)
+        orb(c,0,0,r+3,rgbGradient(c,t,-r,-r,2*r,2*r))
         orb(c,0,0,r,'#070c27')
         for(let i=0;i<46;i++){
           const a=i*2.4+t*.01,d=r*Math.sqrt(i/47)

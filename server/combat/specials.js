@@ -1,4 +1,3 @@
-import { isBoss } from './access.js'
 import { nearest, clampX } from './arena.js'
 import { touches } from './pose.js'
 import { active, invincible, roster, chargeDamage, chargeRadius } from './moves.js'
@@ -13,7 +12,7 @@ const sounds = {
 }
 
 function shoot(g,p,m,opts={}) {
-  g.shots.push({type:m.id,move:m,owner:p.id,team:p.team,x:p.x+p.facing*18,
+  g.shots.push({type:m.id,move:m,owner:p.id,team:p.team,rgb:p.color==='ultimate' || p.originalColor==='ultimate',x:p.x+p.facing*18,
     y:p.y-(m.type==='Low'?12:m.type==='High'?53:37),vx:p.facing*(m.speed || 10),vy:0,
     radius:m.radius || 9,color:p.hex,life:420,...opts})
 }
@@ -62,7 +61,7 @@ export function cast(g,p,spawn) {
         p.marker=null
         p.vy=0
         a.explode=true
-        g.effects.push({x:p.x,y:p.y-36,life:14,blast:true,radius:m.range,color:'#f9a8d4'})
+        g.effects.push({x:p.x,y:p.y-36,life:14,blast:true,rgb:p.color==='ultimate',radius:m.range,color:'#f9a8d4'})
       }
       break
     case 'transparentrise': p.vy=-18; p.grounded=false; break
@@ -145,8 +144,8 @@ export function onSpecialHit(g,p,q,m) {
       break
     case 'browncolorball':
       if (p.color!=='brown' && p.color!=='ultimate') break
-      if (q.color==='brown' || q.color==='ultimate' || isBoss(q.color)) p.health=Math.min(p.maxHealth,p.health+5)
-      else { p.originalColor=p.color; p.form=5; p.color=q.color; p.hex=q.hex }
+      if (q.color==='brown' || q.color==='ultimate' || q.originalColor==='ultimate') p.health=Math.min(p.maxHealth,p.health+5)
+      else { p.originalColor ||= p.color; p.form=5; p.color=q.color; p.hex=q.hex }
       break
   }
 }
@@ -159,7 +158,7 @@ function blast(g,b,p,contacts,direct) {
       contacts.push({p,q,m:b.move,projectile:true})
   }
   if (goo) shoot(g,p,b.move,{type:'greenresidue',x:b.x,y:direct?.y || b.y,vx:0,radius:60,life:180})
-  g.effects.push({x:b.x,y:b.y,color:b.color,life:14,blast:true})
+  g.effects.push({x:b.x,y:b.y,color:b.color,life:14,blast:true,rgb:b.rgb})
 }
 
 export function projectiles(g,poses,contacts) {

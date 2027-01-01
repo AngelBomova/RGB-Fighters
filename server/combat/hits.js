@@ -102,7 +102,7 @@ export function resolve(g,contacts) {
     const power=(m.baseDamage ?? m.damage)>=8 || !!m.launch || !!m.knockdown
     g.stop=Math.max(g.stop,blocked?1:power?4:2)
     g.effects.push({x:q.x-Math.sign(q.x-p.x)*12,y:q.y-({High:60,Low:10}[m.type] || 37),
-      life:power?10:7,color:blocked?'#93c5fd':'#fff4ba',power:power && !blocked})
+      life:power?10:7,rgb:p.color==='ultimate' || p.originalColor==='ultimate',color:blocked?'#93c5fd':'#fff4ba',power:power && !blocked})
     if (blocked) {
       const chip=Math.floor((m.baseDamage ?? m.damage)/4)
       if (chip) damage(q,Math.min(Math.max(0,q.health-1),Math.ceil(chip*(m.damageRate ?? 100)/100)))
