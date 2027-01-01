@@ -375,6 +375,28 @@ test('Shared commands are intentional and each launcher allows an air catch',()=
   }
 })
 
+test('boss damage rounds up once after combo and status modifiers, including projectiles',()=>{
+  for (const [color,rate,damage] of [
+    ['transparent',120,[15,11,9]],['monochrome',150,[5,18,26]],['rainbow',200,[6,0,66]]
+  ]) {
+    const book=books[color]
+    assert.deepEqual(book.specials.map(m=>m.damage),damage)
+    for (const m of [...Object.values(book.normals),...book.strings.flatMap(r=>r.hits),book.grab]) {
+      assert.equal(m.damage,Math.ceil(m.baseDamage*rate/100),color+' '+m.name)
+    }
+    const m=book.specials.find(m=>m.speed)
+    const {g,p,q}=duel(color)
+    p.status.weaken=60
+    q.combo={owner:p.id,hits:1,damage:3,uppercuts:0}
+    resolve(g,[{p,q,m,projectile:true}])
+    assert.equal(100-q.health,Math.ceil(m.baseDamage*rate*44/10000))
+    const d=duel(color)
+    d.q.blocking=true
+    resolve(d.g,[{p:d.p,q:d.q,m:book.normals.D1}])
+    assert.equal(100-d.q.health,Math.ceil(2*rate/100))
+  }
+})
+
 test('attacks of three or less never chip, larger hits deal whole nonlethal chip',()=>{
   for (const m of [books.red.normals.D2,books.red.normals[1],books.blue.specials[2],books.yellow.specials[0],books.red.normals.F1,books.red.normals.D1,books.red.specials[0]]) {
     const {p,q,g}=duel()
@@ -502,7 +524,7 @@ test('Gray can walk through hammer swings, and Monochrome deals throw damage on 
     assert.equal(q.health,100)
     step(g,{p2:{breaker:escape}})
     advance(g,40)
-    assert.equal(q.health,escape?100:83)
+    assert.equal(q.health,escape?100:74)
     assert.ok(q.grounded && !q.thrown)
   }
 })
@@ -604,7 +626,7 @@ test('all forward throws beat guard, carry forward and deal one landing hit',()=
     assert.ok(q.thrown?.grip,color)
     assert.equal(q.health,100)
     advance(g,60)
-    assert.equal(q.health,100-(color==='rainbow'?17:color==='monochrome'?13:9),color)
+    assert.equal(q.health,100-(color==='rainbow'?18:color==='monochrome'?14:color==='transparent'?11:9),color)
     assert.ok((q.x-p.x)*facing>185)
     assert.ok(q.down && !q.thrown)
   }
@@ -685,7 +707,7 @@ test('Ground pound renders from online state and protects Transparent through re
   const pound=books.transparent.specials.find(m=>m.id==='transparentpound')
   enter(g,pound)
   advance(g,pound.startup-1)
-  assert.equal(q.health,91)
+  assert.equal(q.health,89)
   assert.ok(q.status.freeze)
   const ctx=new Proxy({},{get:()=>()=>{}})
   for (const [name,value] of Object.entries({window:{devicePixelRatio:1},innerWidth:900,innerHeight:500})) {
@@ -695,7 +717,7 @@ test('Ground pound renders from online state and protects Transparent through re
   render({getContext:()=>ctx,style:{}},snapshot(g),g.platforms,{})
   advance(g,pound.total)
   assert.equal(p.action,null)
-  assert.equal(q.health,91)
+  assert.equal(q.health,89)
 })
 
 test('Ground pound resists hits, projectiles and throws until recovery ends',()=>{

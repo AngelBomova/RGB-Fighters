@@ -1,4 +1,4 @@
-import { active, comboPercent, invincible, airLimit, comboLimit, uppercutLimit } from './moves.js'
+import { active, hitDamage, comboPercent, invincible, airLimit, comboLimit, uppercutLimit } from './moves.js'
 import { clampX, land } from './arena.js'
 import { createBuffer } from './input.js'
 import { onSpecialHit } from './specials.js'
@@ -99,12 +99,13 @@ export function resolve(g,contacts) {
       p.action.contact=blocked?'block':'hit'
       if (counter || m.travel) p.action.frame=m.startup+m.active-1
     }
-    const power=m.damage>=8 || !!m.launch || !!m.knockdown
+    const power=(m.baseDamage ?? m.damage)>=8 || !!m.launch || !!m.knockdown
     g.stop=Math.max(g.stop,blocked?1:power?4:2)
     g.effects.push({x:q.x-Math.sign(q.x-p.x)*12,y:q.y-({High:60,Low:10}[m.type] || 37),
       life:power?10:7,color:blocked?'#93c5fd':'#fff4ba',power:power && !blocked})
     if (blocked) {
-      if (m.damage>3) damage(q,Math.min(Math.max(0,q.health-1),Math.floor(m.damage/4)))
+      const chip=Math.floor((m.baseDamage ?? m.damage)/4)
+      if (chip) damage(q,Math.min(Math.max(0,q.health-1),Math.ceil(chip*(m.damageRate ?? 100)/100)))
       q.blockstun=Math.max(q.blockstun,m.blockstun)
       impulse(p,q,Math.max(9,m.push*.5))
       g.sounds.push('block')
@@ -138,8 +139,8 @@ export function resolve(g,contacts) {
     const prior=q.combo
     const hits=1+(prior?.hits || 0)
     const percent=m.pellets?100:comboPercent(hits)
-    const scaled=m.damage*percent*(p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)
-    const amount=Math.min(q.form || q.health,Math.max(m.damage?1:0,Math.floor(scaled/100)))
+    const scaled=percent*(p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)
+    const amount=Math.min(q.form || q.health,Math.max(m.damage?1:0,hitDamage(m,scaled)))
     const throwing=m.id==='monochromegrab' && hits<comboLimit && q.juggle<airLimit-1
     if (!throwing) damage(q,amount)
     g.sounds.push('hit')

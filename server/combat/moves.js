@@ -9,6 +9,14 @@ export const comboLimit = 16
 export const uppercutLimit = 2
 export const comboPercent = hits => Math.max(10,100-12*(hits-1))
 
+const damageRates={transparent:120,monochrome:150,rainbow:200}
+
+// Keep the original power until combo and status modifiers have been applied.
+export function hitDamage(m,percent=100) {
+  if (m.damageRate) return Math.ceil(m.baseDamage*m.damageRate*percent/10000)
+  return Math.floor(m.damage*percent/100)
+}
+
 // First-frame contact against a standing opponent. A delayed follow-up
 // after hitstun expires starts a fresh combo.
 function stringDamage(hits) {
@@ -20,7 +28,7 @@ function stringDamage(hits) {
     stun=m.hitstun-2*Math.max(0,count-3)
     if (m.technique && count>3 && !m.launch && !m.knockdown) m.hit=stun-m.active+1-m.recovery
     grounded=!m.knockdown
-    return Math.max(1,Math.floor(m.damage*comboPercent(count)/100))
+    return Math.max(1,hitDamage(m,comboPercent(count)))
   })
 }
 export const airGravity = hits => gravity + (hits ? .19 + (hits-1)*.045 : 0)
@@ -202,7 +210,7 @@ function buildRoute(style,base,[command,name,levels,block,role,lastStartup]) {
     hits.push(move(end?name:name+' '+(i+1),pose,type,damage,startup,end?3:2,
       end?Math.max(14,16+weight,carry-block-2):12,end?5:6,end?block:-3,range,push,options))
   }
-  return {name,command,role,hits,damage:stringDamage(hits)}
+  return {name,command,role,hits}
 }
 
 function special(command, id, name, type, damage, startup, active, recovery, cooldown, options = {}) {
@@ -304,12 +312,23 @@ export const books = Object.fromEntries(roster.map(color => {
       const [key,link]=part.split(':')
       return scale(links[link],key)
     })]
-    return {damage:stringDamage(hits),name:hits.at(-1).name,command:hits.map(m=>m.command).join(' '),hits}
+    return {name:hits.at(-1).name,command:hits.map(m=>m.command).join(' '),hits}
   })
   if (style) strings.push(...style.routes.map(route=>buildRoute(style,base,route)))
-  const throwDamage=color==='rainbow'?17:color==='monochrome'?13:9
-  const grab=move('Forward throw','grab','Unblockable',throwDamage,10,3,35,0,-15,49,0,
+  const grab=move('Forward throw','grab','Unblockable',9,10,3,35,0,-15,49,0,
     {command:'T',id:'throw',launch:14})
+  const rate=damageRates[color]
+  if (rate) {
+    // String openers share their normal's move object.
+    const moves=new Set([...Object.values(base),...strings.flatMap(r=>r.hits),...specials[color],grab])
+    for (const m of moves) {
+      if (!m.damage) continue
+      m.baseDamage=m.damage
+      m.damageRate=rate
+      m.damage=hitDamage(m)
+    }
+  }
+  for (const route of strings) route.damage=stringDamage(route.hits)
   return [color,{ grab, normals:base, strings, specials:specials[color], finishers:[finishers[color],alternate[color]].map(name=>({name,hold:fatalHold,range:fatalRange})) }]
 }))
 export const invincible = p => p.status.armor || p.action?.move.invincible

@@ -543,7 +543,7 @@ test('every fighter shares the same attack inputs on both keyboards and controll
       if(!dir) assert.equal(move.type,color==='red' || (color==='pink' && i===3)?(i%2?'Low':'High'):['High','Mid','Low','Mid'][i],color+' '+command)
       if(command==='D1') {
         assert.equal(move.pose,'upper',color)
-        assert.equal(move.damage,10,color)
+        assert.equal(move.damage,({transparent:12,monochrome:15,rainbow:20})[color] ?? 10,color)
         assert.equal(move.launch,25,color)
       }
       if(command==='D2') {
