@@ -39,6 +39,12 @@ test('owner credential, audit trail, ban enforcement and session revocation',{ti
   const password=randomUUID(), panel=randomUUID()
   const register=async username=>(await call('auth/register',null,{username,password})).json()
   assert.equal((await call('auth/register',null,{username:'server owner',password})).status,400)
+  for(const username of ['Rainbow','Transparent','Monochrome']){
+    assert.equal((await call('auth/register',null,{username,password})).status,400)
+    const account=await (await call('auth/login',null,{username,password:ownerPassword})).json()
+    assert.equal((await call('owner/status',account.token)).status,200)
+    assert.equal((await call('owner/view',account.token)).status,403)
+  }
   const {token,user}=await (await call('auth/login',null,{username:'Server Owner',password:ownerPassword})).json()
   const other=await register('Cobalt')
   assert.ok(token && other.token,log)

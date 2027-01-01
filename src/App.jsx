@@ -1,5 +1,6 @@
+import Events from './online/Events'
 import { ladderOutcome, ladderTime } from './ladder.js';
-import { selectScreenColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
+import { panelUsers, selectScreenColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
 import { createMatch, teamLadderOpponents } from '../server/combat/match.js';
 import { drawChampion } from './render';
@@ -62,6 +63,9 @@ function FighterGame() {
   const [user, setUser] = useState(null);
   const [wardrobe,setWardrobe] = useState({});
 
+  const [eventSetup,setEventSetup]=useState(null)
+  const [eventState,setEventState]=useState(null)
+  const [tournamentWins,setTournamentWins]=useState(0)
   const [achievements, setAchievements] = useState([]);
   const [userRank, setUserRank] = useState(null);
   const [token, setToken] = useState(() => {
@@ -100,6 +104,7 @@ function FighterGame() {
     confirmation.then(()=>api.getAchievements(token)).then((data) => {
       if (!mounted) return;
       setWardrobe({token,shopEnabled:data.shopEnabled,outfits:data.outfits || {}});
+      setTournamentWins(data.tournamentWins || 0);
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {
       if (mounted) setAchievements([]);
@@ -112,6 +117,7 @@ function FighterGame() {
     if (!authToken) return;
     api.getAchievements(authToken).then((data) => {
       setWardrobe({token:authToken,shopEnabled:data.shopEnabled,outfits:data.outfits || {}});
+      setTournamentWins(data.tournamentWins || 0);
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {});
   };
@@ -1156,6 +1162,11 @@ const toggleFullscreen = async () => {
   }, [token]);
 
   const goHome = () => {
+    if (eventSetup) {
+      setEventSetup(null);
+      setEventState(null);
+      clearOnlineSession({disconnectSocket:true,keepLobby:false});
+    }
     setPrivateOpponent("");
     setOnlineError("");
     setLadderExitConfirmOpen(false);
@@ -2065,6 +2076,12 @@ const toggleFullscreen = async () => {
                   </div>
                   <Medal filled={hasAchievement('ladder:ultimate:hard')} color="#22c55e" label="RGB" />
                 </div>
+                <div className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
+                  <div><div className="text-lg font-light">Tournament Champion</div>
+                    <div className="text-sm text-gray-600">Place first in an online tournament.</div>
+                    <div className="mt-1 font-medium">Total tournament wins {tournamentWins}</div></div>
+                  <Medal filled={hasAchievement('tournament:champion')} color="#f59e0b" label="1st" />
+                </div>
                 {LADDER_POOL_COLORS.map((color) => (
                   <div key={color} className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
                     <div>
@@ -2121,7 +2138,7 @@ const toggleFullscreen = async () => {
     return <AchievementScreen />;
   }
 
-  const joinOnline = (privateInvite = null, team = null) => {
+  const joinOnline = (privateInvite = null, team = null, event = null) => {
     setOnlineError("");
     if (socketRef.current) socketRef.current.disconnect();
     setPrivateOpponent(privateInvite?.username || "");
@@ -2140,7 +2157,9 @@ const toggleFullscreen = async () => {
 
     s.on('connect', () => {
       setOnlineError("");
-      if (privateInvite?.id) {
+      if (event) {
+        s.emit('events:join',event);
+      } else if (privateInvite?.id) {
         s.emit('private:join', { inviteId: privateInvite.id, team });
 
       } else {
@@ -2148,12 +2167,39 @@ const toggleFullscreen = async () => {
       }
     });
 
+    if(event) {
+      s.on('events:state',data=>{
+        if(socketRef.current!==s) return;
+        setEventState(data);
+        if(data.playing) return;
+        onlineMatchRef.current=null;
+        remoteRef.current=null;
+        setMatched(null);
+        setMode('events');
+        setMenuStep('idle');
+        setSettingsOpen(false);
+        resetAll();
+        setQueueing(!data.champion && !data.eliminated);
+        if(data.champion) refreshAchievements();
+      });
+      s.on('disconnect',reason=>{
+        if(reason==='io client disconnect' || socketRef.current!==s) return;
+        s.disconnect();
+        setEventState(null);
+        setQueueing(false);
+        if(event.kind==='squad' && onlineMatchRef.current) return goHome();
+        setMode('events');
+        setMenuStep('idle');
+        setOnlineError('Connection lost. You left the event.');
+      });
+    }
     s.on('private:waiting', () => {
       setQueueing(true);
       setOnlineError("");
     });
 
     s.on('match:error', (payload) => {
+      if(event) setEventState(null);
       setQueueing(false);
       s.disconnect();
       setOnlineError(payload?.error || "Matchmaking error.");
@@ -2269,6 +2315,7 @@ const toggleFullscreen = async () => {
     });
 
     s.on('match:start', (d) => {
+      if(event?.kind==='squad') {setEventSetup(null);setEventState(null);}
       setPrivateOpponent("");
       setQueueing(false);
       setOnlineError("");
@@ -2366,8 +2413,26 @@ const toggleFullscreen = async () => {
     });
   };
 
+  const openEvent=setup=>{
+    if(!token) return startModeFlow('login');
+    setOnlineError('');
+    setEventSetup(setup);
+    setEventState(null);
+    startModeFlow('events');
+  };
+  if(mode==='events' && eventSetup) return Layout({children:<Events setup={eventSetup}
+    state={eventState} username={user?.username} canUse={canUseColor} busy={queueing}
+    error={onlineError} exit={goHome} join={data=>joinOnline(null,null,data)}/>});
+  if(mode==='duels') return Layout({children:<section className="max-w-3xl w-full rounded-3xl bg-white p-9 shadow-xl">
+    <div className="flex justify-between items-center mb-6"><h1 className="text-4xl font-light">1v1</h1>
+    <button className="bg-slate-100 rounded-xl px-4 py-2" onClick={goHome}>Return Home</button></div>
+    <div className="grid sm:grid-cols-2 gap-4">
+      {[['single','Single Player'],['ladder','Ladder'],['offline','1v1 Offline'],['online','1v1 Online'],['friends','Private 1v1'],['public','Tournament Online']].map(([key,label])=>
+        <button className="text-left text-xl rounded-2xl border p-6 hover:bg-blue-50" key={key}
+          onClick={()=>key==='public'?openEvent({kind:key}):startModeFlow(key)}>{label}</button>)}
+    </div></section>});
   if (mode === "friends" && menuStep === "friends") {
-    return Layout({children:<Friends inviteType={inviteType} token={getAuthToken()} username={user?.username} onExit={goHome}
+    return Layout({children:<Friends onGroup={openEvent} inviteType={inviteType} token={getAuthToken()} username={user?.username} onExit={goHome}
       onJoin={invite => {
         if(invite.invite_type!=="private1v1") {
           const format={private2v2:"single",ladder2v2:"ladder",online2v2:"online",versus2v2:"versus"}[invite.invite_type];
@@ -2380,7 +2445,11 @@ const toggleFullscreen = async () => {
 
   if (mode==="teams") {
     const {initial,invite}=teamMenu;
-    return Layout({children:<Teams key={user?.id} initial={initial} invite={invite} username={user?.username}
+    return Layout({children:<Teams onGroup={async()=>{
+        if(!token) return startModeFlow('login');
+        try { openEvent({kind:'squad',friends:(await api.getFriends(token,{})).friends}); }
+        catch { startModeFlow('friends'); }
+      }} key={user?.id} initial={initial} invite={invite} username={user?.username}
       teamRecord={userRank?.team} canUse={canUseColor} stages={ONLINE_STAGE_CHOICES}
       onLogin={()=>startModeFlow("login")}
       onExit={invite ? ()=>startModeFlow("friends") : goHome}
@@ -2403,8 +2472,8 @@ const toggleFullscreen = async () => {
       }}/>});
   }
 
-  if (mode === "owner" && user?.username==="Server Owner" && token)
-    return Layout({children:<OwnerPanel token={token} onExit={goHome}/>});
+  if (mode === "owner" && panelUsers.includes(user?.username) && token)
+    return Layout({children:<OwnerPanel username={user.username} token={token} onExit={goHome}/>});
 
   if (mode === "customize") return Layout({children:
     <Customize shopEnabled={wardrobe.token===token && wardrobe.shopEnabled} username={user?.username} token={token} achievements={achievements} outfits={outfits}
@@ -2421,22 +2490,18 @@ const toggleFullscreen = async () => {
           </div>
           <p className="text-4xl font-light text-gray-500 mb-12">Choose a Mode</p>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className={'grid grid-cols-1 sm:grid-cols-2 gap-6 '+(panelUsers.includes(user?.username) && token?'lg:grid-cols-3':'lg:grid-cols-4')}>
             {[
               { key: "login", title: "Login", desc: user ? `Signed in as ${user.username}` : "Sign in for online and achievements" },
               { key: "practice", title: "Practice", desc: "100-HP dummy (KO disappears) + Refresh button" },
-              { key: "single", title: "Single Player", desc: "Fight an AI (best of 3)" },
-              { key: "ladder", title: "Ladder", desc: "Face all the colors" },
-              { key: "offline", title: "1v1 Offline", desc: "Local PvP (P1 vs P2)" },
-              { key: "online", title: "1v1 Online", desc: "Play against real players online" },
-              { key: "teams", title: "2v2 Team Battle" },
-              { key: "friends", title: "Friends List" },
+              { key: "duels", title: "1v1" },
+              { key: "teams", title: "2v2" },
+              { key: "friends", title: "Friends" },
               { key: "leaderboard", title: "Leaderboard" },
               { key: "customize", title: "Customize" },
-              ...(user?.username==="Server Owner" && token ? [{key:"owner",title:"Owner Panel"}] : []),
-              { key: "achievements", title: "Achievements", desc: "Collect them all" },
+              { key: "achievements", title: "Achievements" },
+              ...(panelUsers.includes(user?.username) && token ? [{key:"owner",title:"Owner Panel"}] : []),
             ].map((m) => {
-              const disabled = false;
               return (
                 <button
                   key={m.key}
@@ -2444,7 +2509,7 @@ const toggleFullscreen = async () => {
                   className={`text-left rounded-3xl p-8 border transition ${
                     "bg-white border-gray-100 hover:scale-[0.99] active:scale-95"
                   }`}
-                  style={{ boxShadow: disabled ? "none" : "0 10px 30px rgba(0,0,0,0.06)" }}
+                  style={{ boxShadow: "0 10px 30px rgba(0,0,0,0.06)" }}
                 >
                   <div className="text-2xl font-light text-gray-900">{m.title}</div>
                   {m.key === "friends" && token && <FriendsBadge token={token} />}

@@ -5,7 +5,8 @@ import { signToken, verifyToken, verifySocketToken } from '../middleware/auth.js
 import { isAllowedUsername, normalizeUsername, MAX_USERNAME_LENGTH } from '../usernameRules.js';
 import { ensureSpecialWins, withSpecialWins } from '../specialWins.js';
 
-import { banned, owner, record } from '../activity.js';
+import { panelUsers } from '../combat/access.js';
+import { banned, record } from '../activity.js';
 
 const router = express.Router();
 
@@ -26,7 +27,7 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'Username can only use letters, numbers, spaces, underscores, and hyphens' });
     }
 
-    if (cleanUsername.toLowerCase()===owner.toLowerCase())
+    if (panelUsers.some(name=>name.toLowerCase()===cleanUsername.toLowerCase()))
       return res.status(400).json({error:'Username unavailable'});
 
     const existingUser = await pool.query(

@@ -1,6 +1,7 @@
 import { roster } from './moves.js'
 
 const exclusive = new Map([['Rainbow','rainbow'],['Transparent','transparent'],['Monochrome','monochrome']])
+export const panelUsers = ['Server Owner','Rainbow','Transparent','Monochrome']
 const unrestricted = new Set(['Angel','Server Owner','Sebas','Austin7','Jinxy'])
 const bosses = new Set(exclusive.values())
 export const isBoss = color => bosses.has(color)

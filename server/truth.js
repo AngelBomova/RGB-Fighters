@@ -22,13 +22,7 @@ export async function findTruth(opponentId) {
       LEFT JOIN truth_days d ON d.day_key=$1 WHERE u.username=$2 AND u.email=$3`,
       [dayKey(),truthName,email])
     if (rows.length && Number(rows[0].games)<dailyLimit) {
-      const history = await pool.query(`SELECT * FROM truth_habits WHERE opponent IN (0,$1)`,[opponentId])
-      const habits = {high:0,low:0,jumps:0,samples:0}
-      for (const row of history.rows) {
-        // Prioritize returning opponents over the population average.
-        const weight = Math.min(1,(row.opponent ? 600 : 120)/Math.max(1,row.samples))
-        for (const key of Object.keys(habits)) habits[key] += row[key]*weight
-      }
+      const habits=await scoutOpponent(opponentId)
       return {username:truthName,userId:rows[0].id,difficulty:'expert',truth:true,habits,
         observed:{high:0,low:0,jumps:0,samples:0}}
     }
@@ -55,4 +49,15 @@ export async function learnTruth(opponentId, observed) {
       high=truth_habits.high*0.85+excluded.high, low=truth_habits.low*0.85+excluded.low,
       jumps=truth_habits.jumps*0.85+excluded.jumps, samples=truth_habits.samples*0.85+excluded.samples`
   await pool.batch([0,opponentId].map(id=>[sql,[id,observed.high,observed.low,observed.jumps,observed.samples]]))
+}
+
+export async function scoutOpponent(opponentId) {
+  const history = await pool.query(`SELECT * FROM truth_habits WHERE opponent IN (0,$1)`,[opponentId])
+  const habits = {high:0,low:0,jumps:0,samples:0}
+  for (const row of history.rows) {
+    // Prioritize returning opponents over the population average.
+    const weight = Math.min(1,(row.opponent ? 600 : 120)/Math.max(1,row.samples))
+    for (const key of Object.keys(habits)) habits[key] += row[key]*weight
+  }
+  return habits
 }

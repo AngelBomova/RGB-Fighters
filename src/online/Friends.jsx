@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {GroupInvites} from './Events'
 import { invitations } from './teamModes'
 import api, { friendsSummary } from '../api';
 import { createFriendsSocket } from '../socket';
@@ -13,11 +14,14 @@ const row = 'flex items-center justify-between gap-3 flex-wrap py-3';
 function useFriends(token, load) {
   const [data,setData] = useState(null);
   const [error,setError] = useState('');
+  const social=useRef(null)
+  const [groups,setGroups]=useState([])
   const [revision,bump] = useState(0);
   const refresh = useCallback(() => bump(n => n+1), []);
 
   useEffect(() => {
     const socket = createFriendsSocket(token);
+    social.current=socket
     // Subscribe before loading so an update cannot be missed during the first
     // request. Fall back to HTTP if the socket cannot connect promptly.
     let timer = setTimeout(() => { timer = null; refresh(); }, 800);
@@ -30,6 +34,7 @@ function useFriends(token, load) {
     const fallback = setInterval(() => {
       if (!socket.connected && !document.hidden) refresh();
     }, 5000);
+    socket.on('events:invites',setGroups);
     socket.on('connect', connected);
     socket.on('friends:changed', changed);
     return () => { clearInterval(fallback); clearTimeout(timer); socket.disconnect(); };
@@ -50,22 +55,22 @@ function useFriends(token, load) {
     });
     return () => { active=false; clearTimeout(expiry); };
   }, [load,token,revision,refresh]);
-  return {data,error,refresh};
+  return {data,error,refresh,groups,decline:id=>social.current?.emit('events:decline',id)};
 }
 
 export function FriendsBadge({token}) {
-  const {data} = useFriends(token,friendsSummary);
-  if (!data?.requests && !data?.invites) return null;
+  const {data,groups} = useFriends(token,friendsSummary);
+  if (!groups.length && !data?.requests && !data?.invites) return null;
   return <span className="mt-2 inline-block rounded-full bg-blue-100 px-3 py-1 text-sm text-blue-800">
-    {data.invites ? 'Game invite' : 'Friend request'}
+    {groups.length || data?.invites ? 'Game invite' : 'Friend request'}
   </span>;
 }
 
-export default function Friends({token,username,onJoin,onExit,inviteType='private1v1'}) {
+export default function Friends({token,username,onJoin,onGroup,onExit,inviteType='private1v1'}) {
   const [type,setType]=useState(inviteType);
   const [cursors,setCursors] = useState({});
   const load = useCallback(auth => api.getFriends(auth,cursors), [cursors]);
-  const {data,error,refresh} = useFriends(token,load);
+  const {data,error,refresh,groups,decline} = useFriends(token,load);
   const [draft,setDraft] = useState('');
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
@@ -177,6 +182,11 @@ export default function Friends({token,username,onJoin,onExit,inviteType='privat
         <button className={primary} disabled={busy} onClick={onExit}>Return Home</button>
       </div>
     </header>
+    <div className="mt-5 flex flex-wrap gap-3">
+      <button className={secondary} disabled={!data} onClick={()=>onGroup({kind:'squad',friends:data.friends})}>Private 2v2</button>
+      <button className={secondary} disabled={!data} onClick={()=>onGroup({kind:'friends',friends:data.friends})}>Friends Tournament</button>
+      <GroupInvites decline={decline} items={groups} onOpen={onGroup}/>
+    </div>
     <fieldset className="mt-6 min-w-0" disabled={busy}>
       <form className="flex flex-wrap gap-2" onSubmit={add}>
         <input aria-label="Friend username" className="min-w-0 flex-1 rounded-xl border border-gray-300 px-4 py-2"

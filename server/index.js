@@ -1,7 +1,8 @@
 import { forcedColor } from './combat/access.js';
 import { resultStatements } from './records.js';
 import { randomUUID } from 'node:crypto';
-import { initializeTruth, findTruth, releaseTruth, startTruth, learnTruth } from './truth.js';
+import { competitions } from './events.js';
+import { scoutOpponent, initializeTruth, findTruth, releaseTruth, startTruth, learnTruth } from './truth.js';
 import { teamLadderOpponents } from './combat/match.js';
 import { nextLadderLevel, startArena } from './arena.js';
 import express from 'express';
@@ -157,6 +158,7 @@ function clearPrivate(session, error) {
   }
 }
 app.locals.cancelPrivate = (a,b) => {
+  events.unfriend(a,b);
   const entry=queuedTeams.get(a);
   if (entry && entry===queuedTeams.get(b)) dropTeam(entry,true);
   for (const user of [a,b]) {
@@ -169,9 +171,9 @@ app.locals.cancelPrivate = (a,b) => {
 
 
 const STAGES = ['default', 'recursion', 'sky', 'hourglass', 'bottom'];
-const BOT_NAMES = ['PixelRival', 'NeonByte', 'StageGhost', 'ComboBot', 'RGBCPU', 'LaglessLegend', 'PrismAI', 'OrbitBot'];
+const BOT_NAMES = ['VantaRush','EchoBlade','ArcWarden','NovaKnell','HexRunner','ZeroFlux','GlassFang','StormVeil','RiftHound','NightPulse','NeonDrift','IronComet','VoltShark','MoonBreaker','VoidBloom','AshCipher'];
 const BOT_CHARACTERS = ['red', 'blue', 'green', 'black', 'white', 'purple', 'yellow', 'orange', 'gray', 'brown', 'pink'];
-const BOT_DIFFICULTIES = ['easy', 'medium', 'hard'];
+const BOT_DIFFICULTIES = ['hard','expert'];
 const randomStage = () => STAGES[Math.floor(Math.random() * STAGES.length)];
 const randomChoice = (items) => items[Math.floor(Math.random() * items.length)];
 const isBotPlayer = (player) => !!player?.bot;
@@ -312,6 +314,7 @@ async function forfeitMatch(matchId, leavingSocketId) {
   const leaving=(match.players || [match.p1,match.p2]).find(p=>p.socketId===leavingSocketId)
   if (leaving) record('Forfeit',leaving.username,match.format || match.mode)
 
+  if (match.tournamentEnd) { match.tournamentEnd(leaving===match.p1?2:1); return true; }
   if (match.mode === '2v2') {
     const leavingPlayer = match.players?.find((player) => player.socketId === leavingSocketId);
     const losingTeam = leavingPlayer?.team || 1;
@@ -411,7 +414,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       const humanWon = p1IsBot ? p2Won : p1Won;
       const bot = p1IsBot ? match.p1 : match.p2;
 
-      if (bot.truth) {
+      if (bot.truth || bot.adaptive) {
         await learnTruth(human.userId,bot.observed).catch(err => console.error('AI learning failed',err));
       }
       if (human?.userId) {
@@ -511,7 +514,15 @@ io.use(async(socket,next)=>{
   }
 })
 
+const events=competitions({io,social,
+  ...(process.env.NODE_ENV==='test' && process.env.FAST_EVENTS==='1'?{wait:2500,breakMs:150}:{}),
+  member:teamMember,launchTeams,stage:randomStage,track:trackMatch,remove:removeMatch,
+  busy:id=>privateByUser.has(id) || queuedTeams.has(id) || matchForUser.has(id) || matchmakingQueue.some(p=>p.userId===id),
+  bot:names=>({username:randomChoice(BOT_NAMES.filter(n=>!names.has(n))),character:randomChoice(BOT_CHARACTERS),bot:true})
+})
+
 io.on('connection', (socket) => {
+  events.attach(socket)
   record('Connected',socket.username)
   console.log(`Player connected: ${socket.id} (${socket.username})`);
 
@@ -718,7 +729,7 @@ io.on('connection', (socket) => {
       return;
     }
 
-    if (matchmakingQueue.some(p => p.userId === userId) ||
+    if (events.held.has(userId) || matchmakingQueue.some(p => p.userId === userId) ||
         privateByUser.has(userId) || queuedTeams.has(userId) || matchForUser.has(userId)) {
       return socket.emit('match:error',{error:'You are already in a queue or match.'});
     }
@@ -731,13 +742,21 @@ io.on('connection', (socket) => {
     } else {
       queuePlayer.botTimer = setTimeout(async () => {
         const agent = await findTruth(userId);
+        const habits=agent?null:await scoutOpponent(userId).catch(()=>null);
         const index = matchmakingQueue.indexOf(queuePlayer);
         if (index === -1) {
           if (agent) releaseTruth();
           return;
         }
         const [waitingPlayer] = matchmakingQueue.splice(index, 1);
-        await createOnline1v1Match(waitingPlayer, {...createBotOpponent(), ...agent}, { bot: true }).catch((err) => console.error('bot match err', err));
+        const rival=createBotOpponent()
+        if(habits) {
+          const style=BOT_NAMES.indexOf(rival.username)%3
+          habits[['high','low','jumps'][style]]+=12
+          habits.samples+=12
+          Object.assign(rival,{adaptive:true,habits,observed:{high:0,low:0,jumps:0,samples:0}})
+        }
+        await createOnline1v1Match(waitingPlayer, {...rival, ...agent}, { bot: true }).catch((err) => console.error('bot match err', err));
       }, 15000);
       matchmakingQueue.push(queuePlayer);
     }
@@ -767,7 +786,7 @@ io.on('connection', (socket) => {
       }
       if (revision !== joinRevision || !socket.connected) return;
       if (!invite) return reject('Invite expired or unavailable.');
-      if (privateByUser.has(userId) || queuedTeams.has(userId) || matchForUser.has(userId) ||
+      if (events.held.has(userId) || privateByUser.has(userId) || queuedTeams.has(userId) || matchForUser.has(userId) ||
           matchmakingQueue.some(p => p.userId === userId)) {
         return reject('You are already in a queue or match.');
       }

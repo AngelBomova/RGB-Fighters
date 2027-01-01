@@ -3,18 +3,21 @@ import bcrypt from 'bcryptjs'
 import {randomBytes} from 'node:crypto'
 import pool from '../db.js'
 import {verifyToken} from '../middleware/auth.js'
-import {owner,record,logEntry,banned} from '../activity.js'
+import {panelUsers} from "../combat/access.js"
+import {record,logEntry,banned} from '../activity.js'
 
 const router=express.Router()
 const pageSize=25
-let session, attempts=0, resetAt=0
+const access=new Map()
 const route=handler=>async(req,res)=>{
   try { await handler(req,res) }
   catch { res.status(500).json({error:'Panel request failed'}) }
 }
 router.use(verifyToken,(req,res,next)=>{
   res.set('Cache-Control','no-store')
-  if (req.username!==owner) return res.sendStatus(403)
+  if (!panelUsers.includes(req.username)) return res.sendStatus(403)
+  if (!access.has(req.userId)) access.set(req.userId,{attempts:0,resetAt:0})
+  req.panel=access.get(req.userId)
   next()
 })
 
@@ -25,14 +28,14 @@ router.get('/status',route(async(req,res)=>{
 
 router.post('/unlock',route(async(req,res)=>{
   const now=Date.now()
-  if (now>=resetAt) { attempts=0; resetAt=now+60000 }
-  if (++attempts>5) return res.status(429).json({error:'Too many attempts. Wait one minute.'})
+  if (now>=req.panel.resetAt) { req.panel.attempts=0; req.panel.resetAt=now+60000 }
+  if (++req.panel.attempts>5) return res.status(429).json({error:'Too many attempts. Wait one minute.'})
   const {password,current}=req.body || {}
   const {rows:[user]}=await pool.query(
     'SELECT u.password_hash,a.password_hash AS panel FROM users u LEFT JOIN owner_access a ON a.user_id=u.id WHERE u.id=$1 AND u.username=$2',
-    [req.userId,owner])
+    [req.userId,req.username])
   const deny=()=>{
-    record('Panel denied',owner)
+    record('Panel denied',req.username)
     return res.status(403).json({error:'Password check failed'})
   }
   if (!user || typeof password!=='string' || Buffer.byteLength(password)>72) return deny()
@@ -44,22 +47,23 @@ router.post('/unlock',route(async(req,res)=>{
     const result=await pool.query('INSERT INTO owner_access(user_id,password_hash) VALUES ($1,$2) ON CONFLICT(user_id) DO NOTHING',
       [req.userId,await bcrypt.hash(password,12)])
     if (result.rowCount!==1) return deny()
-    record('Panel setup',owner)
+    record('Panel setup',req.username)
   } else if (!await bcrypt.compare(password,user.panel)) return deny()
-  attempts=0
-  session={key:randomBytes(32).toString('hex'),login:req.loginToken,expires:Date.now()+900000}
-  record('Panel unlocked',owner)
+  req.panel.attempts=0
+  const session=req.panel.session={key:randomBytes(32).toString('hex'),login:req.loginToken,expires:Date.now()+900000}
+  record('Panel unlocked',req.username)
   res.json({key:session.key,expires:session.expires})
 }))
 
 router.use((req,res,next)=>{
+  const session=req.panel.session
   if (!session || session.expires<=Date.now() || session.login!==req.loginToken ||
       session.key!==req.get('X-Owner-Session')) return res.status(403).json({error:'Unlock the panel again.'})
   next()
 })
 router.post('/lock',(req,res)=>{
-  session=null
-  record('Panel locked',owner)
+  req.panel.session=null
+  record('Panel locked',req.username)
   res.json({ok:true})
 })
 
@@ -96,7 +100,7 @@ router.post('/moderate',route(async(req,res)=>{
       (action==='Ban' && ![1,24,168,720,-1].includes(hours)))
     return res.status(400).json({error:'Choose an action and provide a reason.'})
   const {rows:[target]}=await pool.query("SELECT username FROM users WHERE id=$1 AND password_hash<>'!'",[id])
-  if (!target || target.username===owner || id===req.userId) return res.sendStatus(403)
+  if (!target || panelUsers.includes(target.username) || id===req.userId) return res.sendStatus(403)
   const now=Date.now()
   const until=action!=='Ban'?0:hours===-1?-1:now+hours*3600000
   const duration=until===-1?'Permanent - ':until?hours+'h - ':''
@@ -109,7 +113,7 @@ router.post('/moderate',route(async(req,res)=>{
         VALUES ($1,$2,$3,$4) ON CONFLICT(user_id) DO UPDATE SET revoked_ms=excluded.revoked_ms,
         banned_until=excluded.banned_until,reason=excluded.reason`,[id,now,until,reason.trim()])
     }
-    await db.query(...logEntry(action,target.username,duration+reason.trim()))
+    await db.query(...logEntry(action,target.username,req.username+' / '+duration+reason.trim()))
   })
   if (action!=='Unban') req.app.locals.disconnectUser(id)
   res.json({ok:true})

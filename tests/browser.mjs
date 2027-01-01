@@ -124,7 +124,7 @@ try {
   await click('Return Home')
   assert.ok(!await run("document.body.innerText.includes('Multi Player')"))
   for(const [mode,style] of [['Single Player','cpu'],['Offline','rival'],['Ladder','local']]) {
-    await click('2v2 Team Battle')
+    await click('2v2')
     await click(mode)
     assert.equal(await run("document.querySelector('section select').value"),style)
     assert.deepEqual(await run("Array.from(document.querySelectorAll('section select option')).map(o=>o.value).filter(c=>['pink','brown','rainbow','transparent','monochrome'].includes(c))"),[])
@@ -268,9 +268,10 @@ try {
   for (const route of [
     ['Single Player','Red','Green','Easy','Recursion'],
     ['1v1 Offline','White','Yellow','Fly High City'],
-    ['2v2 Team Battle','Offline','Start 2v2'],
+    ['2v2','Offline','Start 2v2'],
     ['Ladder','Yellow','Hard'],
   ]) {
+    if(route[0]!=='2v2') await click('1v1')
     for (const name of route) await click(name)
     await wait(400)
     assert.ok(await run('document.querySelector("canvas")?.width>500'),route.join('/'))
@@ -302,6 +303,7 @@ try {
     await wait(1400)
     assert.equal(await run("localStorage.getItem('rgb_token')"),'fixture-'+username)
     if (await run('!document.querySelector("button")')) await run('document.getElementById("tailwind-script")?.onload?.()')
+    assert.equal(await run("document.body.innerText.includes('Owner Panel')"),username!=='Angel')
     if (username==='Monochrome') {
       await click('Customize')
       for(let i=0;i<3;i++) {
@@ -317,11 +319,28 @@ try {
       continue
     }
     if (username==='Angel') {
+      await click('1v1')
+      await click('Tournament Online')
+      assert.equal(await run("document.querySelectorAll('section select').length"),1)
+      await capture('public-tournament')
+      await click('Return Home')
+      await click('2v2')
+      await click('Invite 3 friends')
+      assert.equal(await run("document.querySelectorAll('section select').length"),4)
+      await capture('private-squad')
+      await click('Return Home')
+      await click('Friends')
+      await wait(1100)
+      await click('Friends Tournament')
+      assert.equal(await run("document.querySelectorAll('section select').length"),8)
+      await capture('friends-tournament')
+      await click('Return Home')
       await click('Achievements')
+      assert.ok(await run("document.body.innerText.includes('Total tournament wins 0')"))
       assert.ok(await run("['Five in a Row','Team Victory','2v2 Online','Highest Winstreak'].every(s=>document.body.innerText.includes(s))"))
       assert.ok(await run("document.body.innerText.includes('Team Ladder')"))
       await click('Return Home')
-      await click('2v2 Team Battle')
+      await click('2v2')
       await click('Online')
       assert.ok(await run("document.body.innerText.includes('Choose friend') && !document.querySelector('section select')"))
       await click('Ladder')

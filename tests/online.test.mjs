@@ -140,7 +140,7 @@ test('two authenticated clients, delayed input, Checkmate, ELO and forfeit', {ti
   ]) {
     const clients=[]
     for (const [username,character] of pair) {
-      const data=await (username==='Server Owner'
+      const data=await (['Server Owner','Rainbow','Transparent','Monochrome'].includes(username)
         ? await post('auth/login',{username,password:ownerPassword})
         : await post('auth/register',{username,password:randomUUID()})).json()
       assert.ok(data.token,username)

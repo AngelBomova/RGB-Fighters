@@ -39,7 +39,10 @@ router.get('/', verifyToken, async (req, res) => {
       ...defaultAchievementsForUsername(username),
     ]);
     const outfits = await loadOutfits(req.userId,username,[...merged]);
-    res.json({ achievements: [...merged].sort(), outfits, shopEnabled });
+    const {rows:[titles]}=await pool.query('SELECT COUNT(*) AS wins FROM tournament_titles WHERE user_id=$1',[req.userId])
+    const tournamentWins=Number(titles.wins)
+    if(tournamentWins) merged.add('tournament:champion')
+    res.json({ tournamentWins, achievements: [...merged].sort(), outfits, shopEnabled });
   } catch (err) {
     console.error('Achievements fetch error:', err);
     res.status(500).json({ error: 'Server error' });

@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {panelUsers} from '../server/combat/access.js'
 import {ownerRequest} from './api'
 
 const button='rounded-xl px-4 py-2 text-sm font-medium bg-slate-100 hover:bg-slate-200 disabled:opacity-40'
@@ -6,7 +7,7 @@ const primary='rounded-xl px-4 py-2 text-sm font-medium bg-slate-900 text-white 
 const field='w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white text-slate-900'
 const date=ms=>new Date(Number(ms)).toLocaleString()
 
-export default function OwnerPanel({token,onExit}) {
+export default function OwnerPanel({token,onExit,username}) {
   const [setup,setSetup]=useState(null)
   const [session,setSession]=useState(null)
   const [error,setError]=useState('')
@@ -92,7 +93,7 @@ export default function OwnerPanel({token,onExit}) {
 
   return <section className={'w-full bg-white rounded-3xl shadow-xl text-left text-slate-900 p-6 sm:p-8 overflow-auto max-h-[88vh] '+(session?'max-w-5xl':'max-w-md')}>
     <div className="flex items-center justify-between gap-2 mb-5">
-      <div><div className="text-xs uppercase tracking-widest text-blue-700">Server Owner</div>
+      <div><div className="text-xs uppercase tracking-widest text-blue-700">{username}</div>
         <h1 className="text-2xl font-semibold">Owner Panel</h1></div>
       <div className="flex gap-2">
         {session && <button className={button} onClick={()=>lock(false)}>Lock</button>}
@@ -101,7 +102,7 @@ export default function OwnerPanel({token,onExit}) {
     </div>
     {error && <p role="alert" className="mb-4 text-red-700 text-sm">{error}</p>}
     {!session && setup!==null && <form onSubmit={submit} className="space-y-4 text-sm">
-      <input hidden readOnly autoComplete="username" value="Server Owner"/>
+      <input hidden readOnly autoComplete="username" value={username}/>
       {setup && <label className="block">Account password
         <input className={field} type="password" required name="current" autoComplete="current-password"/></label>}
       <label className="block">{setup?'Create a separate panel password (12+ characters)':'Panel password'}
@@ -147,7 +148,7 @@ export default function OwnerPanel({token,onExit}) {
                 <div className="text-xs text-slate-500">1v1 {row.wins}W {row.losses}L / 2v2 {row.team_wins}W {row.team_losses}L</div>
                 {row.banned && <div className="text-red-700 break-all">{Number(row.banned_until)===-1?'Permanent':'Until '+date(row.banned_until)} &middot; {row.reason}</div>}
               </div>
-              {row.username!=='Server Owner' && <div className="flex gap-2">
+              {!panelUsers.includes(row.username) && <div className="flex gap-2">
                 {(row.banned?['Unban']:['Kick','Ban']).map(action=><button className={button} key={action}
                   onClick={()=>setPending({...row,action})}>{action}</button>)}
               </div>}
