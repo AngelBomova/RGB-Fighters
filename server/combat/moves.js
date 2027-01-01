@@ -331,6 +331,33 @@ export const books = Object.fromEntries(roster.map(color => {
   for (const route of strings) route.damage=stringDamage(route.hits)
   return [color,{ grab, normals:base, strings, specials:specials[color], finishers:[finishers[color],alternate[color]].map(name=>({name,hold:fatalHold,range:fatalRange})) }]
 }))
+// The ladder AI chooses a source before buffering a string. Identical inputs
+// from different fighters must keep their own links and animation data.
+const ultimateStyles=Object.fromEntries(roster.map(color=>{
+  const source=books[color]
+  const plain=m=>{
+    if (!m.damageRate) return m
+    const move={...m,damage:m.baseDamage}
+    delete move.damageRate
+    delete move.baseDamage
+    return move
+  }
+  const normals=Object.fromEntries(Object.entries(source.normals).map(([k,m])=>[k,plain(m)]))
+  const strings=source.strings.map(r=>{
+    const hits=[normals[r.hits[0].command],...r.hits.slice(1).map(plain)]
+    return {...r,hits,damage:stringDamage(hits)}
+  })
+  return [color,{normals,strings}]
+}))
+books.ultimate={
+  normals:books.red.normals,grab:books.red.grab,
+  strings:Object.values(ultimateStyles).flatMap(s=>s.strings),
+  specials:roster.filter(c=>!damageRates[c]).flatMap(c=>books[c].specials),
+  finishers:['Channel Collapse','Pocket Universe'].map(name=>({name,hold:fatalHold,range:fatalRange}))
+}
+export const combatBook=p=>p.color==='ultimate'
+  ? {...books.ultimate,...ultimateStyles[p.kit || 'red']} : books[p.color]
+
 export const invincible = p => p.status.armor || p.action?.move.invincible
 export const active = action => !!action && action.frame >= action.move.startup &&
   action.frame < action.move.startup + action.move.active

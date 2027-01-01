@@ -29,6 +29,7 @@ const throws={
   pink:      [ .33,19,1.14,'heel',26],
   transparent:[-.3,34,-1.6,'knee',64],
   monochrome:[ .48,47,2.25,'fist',18],
+  ultimate:  [.4,35,1.8,'palm',55],
   rainbow:   [-.72,55,-2.7,'heel',76],
 }
 
@@ -128,7 +129,7 @@ export function pose(p,tick) {
       if (name==='cast') fists[0]=mix(fists[0],[29,-43],reach)
       if (m.technique) {
         const tech=m.technique
-        const [lean,dip,twist]=form[p.color] || form.brown
+        const [lean,dip,twist]=form[p.color==='ultimate'?p.kit:p.color] || form.brown
         const body=reach+wind*.4
         const arc=Math.sin(Math.PI*progress)
         const rotation=Math.sin(progress*Math.PI*2)

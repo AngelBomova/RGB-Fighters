@@ -236,12 +236,12 @@ test('only the inviter can advance or retry a finished team ladder battle',()=>{
   }
 })
 
-test('team ladders end with both sub-bosses, then a single Rainbow across rounds',()=>{
+test('team ladders end with both sub-bosses, then Rainbow and the Ultimate RGB Fighter across rounds',()=>{
   for(const order of [roster.slice(0,8).reverse(),roster.slice(0,11)]) {
     for(let level=0;level<8;level++) {
       assert.deepEqual(teamLadderOpponents(level,order),[order[level],order[(level+4)%order.length]])
     }
-    for(const [level,expected] of [[8,['transparent','monochrome']],[9,['rainbow']]]) {
+    for(const [level,expected] of [[8,['transparent','monochrome']],[9,['rainbow','ultimate']]]) {
       const enemies=teamLadderOpponents(level,order)
       assert.deepEqual(enemies,expected)
       const players=[{slot:'p1',team:1},{slot:'p2',team:1},

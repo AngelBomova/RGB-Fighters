@@ -75,7 +75,7 @@ export default function MoveList({stage='default',players,device,bindings,pins,s
   },[players,index,onSelect])
 
   function pinButton(item) {
-    const id=[p.id,p.color,item.command].join('/')
+    const id=[p.id,p.color,item.command].join('/')+(p.color==='ultimate'?'/'+item.name:'')
     const pinned=pins.some(pin=>pin.id===id)
     const toggle=()=>setPins(current=>current.some(pin=>pin.id===id)
       ? current.filter(pin=>pin.id!==id)
@@ -88,7 +88,7 @@ export default function MoveList({stage='default',players,device,bindings,pins,s
 
   return <section className="mt-5 text-gray-900">
     <div className="flex flex-wrap items-center gap-2 mb-3">
-      {players.map((f,i)=><button key={f.id} aria-pressed={i===index} onClick={()=>onSelect(f.id)} className={'capitalize px-3 py-1 rounded-lg font-semibold '+(i===index?'bg-blue-100':'bg-gray-100')}>{players.length>1 && f.id.toUpperCase()+' '}{f.color}</button>)}
+      {players.map((f,i)=><button key={f.id} aria-pressed={i===index} onClick={()=>onSelect(f.id)} className={'capitalize px-3 py-1 rounded-lg font-semibold '+(i===index?'bg-blue-100':'bg-gray-100')}>{players.length>1 && f.id.toUpperCase()+' '}{f.color==='ultimate'?'The Ultimate RGB Fighter':f.color}</button>)}
       <span className="text-xs">{count}/5 pinned {device!=='keyboard' && (device==='ps'?' (Cross to toggle)':' (A to toggle)')}</span>
       <span className="ml-auto text-xs">Combo Breaker <kbd className="bg-blue-100 rounded px-2 py-1">{label(binds.breaker,device)}</kbd></span>
     </div>

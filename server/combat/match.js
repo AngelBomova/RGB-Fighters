@@ -9,13 +9,14 @@ import { think, planFinish } from './ai.js'
 const palette={
   red:'#ef4444', blue:'#3b82f6', green:'#22c55e', black:'#1f2937', white:'#f8fafc',
   purple:'#a855f7', yellow:'#facc15', orange:'#f97316', gray:'#6b7280', brown:'#92400e',
-  pink:'#ec4899', rainbow:'#ec4899', monochrome:'#6b7280', transparent:'#e5e7eb',
+  ultimate:'#ff2020',pink:'#ec4899', rainbow:'#ec4899', monochrome:'#6b7280', transparent:'#e5e7eb',
 }
 const mirror={red:'#b91c1c', blue:'#1d4ed8', green:'#15803d', black:'#111827', white:'#cbd5e1',
   purple:'#7e22ce', yellow:'#ca8a04', orange:'#c2410c', gray:'#d1d5db',brown:'#451a03',pink:'#be185d'}
 
 function spawn(g,entry,x,breakers=3) {
   const {slot,team,color,username,dummy,aiDifficulty}=entry
+  if (color==='ultimate' && !g.config.ai.includes(entry)) throw new Error('AI-only ladder fighter')
   const maxHealth=color==='rainbow'?150:color==='monochrome'?120:100
   const hex=(g.fighters.some(p=>p.color===color) && mirror[color]) || palette[color]
   const p={id:slot,team,color,outfit:entry.outfit,hex,originalHex:hex,username,dummy,level:aiDifficulty || g.config.difficulty,
@@ -54,7 +55,7 @@ export function newRound(g,practiceReset=false) {
 // Both offline and friend ladders use zero-based battle indices.
 export function teamLadderOpponents(index,order) {
   if (index===8) return ['transparent','monochrome']
-  if (index===9) return ['rainbow']
+  if (index===9) return ['rainbow','ultimate']
   return [order[index],order[(index+4)%order.length]]
 }
 
@@ -238,7 +239,7 @@ function checkmate(g) {
   const loser=g.fighters.filter(p=>p.team!==g.winner).sort((a,b)=>(a.defeat || 0)-(b.defeat || 0))[0]
   for (const p of g.fighters) {
     interrupt(p)
-    if (p.form) { p.form=0; p.color='brown'; p.hex=p.originalHex }
+    if (p.form) { p.form=0; p.color=p.originalColor || 'brown'; p.hex=p.originalHex }
     p.ducks=[]
     p.stageReady=!!p.gaveMercy && p.team===g.winner && p.health>0 && knockout
     p.fatalHold=0
@@ -335,6 +336,7 @@ function sampleFighter(g,p,keys) {
 export function step(g,inputs={}) {
   if (g.phase==='over') return
   g.tick++
+  for (const p of g.fighters) if (p.color==='ultimate') p.hex=['#ff2020','#10da43','#245aff'][Math.floor(g.tick/24)%3]
   if (g.secondChance) g.secondChance--
   if (g.phase==='fatal') {
     if (--g.remaining<=0) finish(g)

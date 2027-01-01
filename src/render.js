@@ -341,12 +341,13 @@ export function drawChampion(canvas,p,tick) {
 
 function hud(ctx,g,p,index) {
   const right=p.team===2,x=right?650:30,y=14+index*69
-  const name=p.color[0].toUpperCase()+p.color.slice(1)
+  const name=p.color==='ultimate'?'The Ultimate RGB Fighter':p.color[0].toUpperCase()+p.color.slice(1)
   ctx.fillStyle='#fffffff2'
   ctx.fillRect(x,y,220,61)
   ctx.strokeStyle='#111827';ctx.lineWidth=2.5;ctx.strokeRect(x,y,220,61)
   ctx.fillStyle='#111827';ctx.font='900 13px Arial'
-  ctx.fillText(name+'  ·  '+(p.username || (p.dummy?'Dummy':p.id.toUpperCase())),x+8,y+16,147)
+  if (p.color==='ultimate') ctx.fillText(name,x+8,y+16,147)
+  else ctx.fillText(name+'  ·  '+(p.username || (p.dummy?'Dummy':p.id.toUpperCase())),x+8,y+16,147)
   ctx.textAlign='right'
   const hp=p.dizzy?0:Math.max(0,p.health)
   ctx.fillText(hp+' HP',x+212,y+16)

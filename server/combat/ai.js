@@ -1,4 +1,4 @@
-import { books, fatalRange, uppercutLimit, airLimit } from './moves.js'
+import { books, combatBook, roster, fatalRange, uppercutLimit, airLimit } from './moves.js'
 import { nearest } from './arena.js'
 
 const skill = {
@@ -58,9 +58,10 @@ function keys(p,symbol) {
   return result
 }
 
-function command(p,ai,cmd) {
+function command(p,ai,cmd,chosen) {
   for (const d of cmd.slice(0,2)) ai.queue.push(keys(p,d),keys(p,d),{})
-  const move=books[p.color].specials.find(m=>m.command===cmd)
+  const move=chosen || books[p.color].specials.find(m=>m.command===cmd)
+  if (p.color==='ultimate') ai.special=move.id
   const frames=move.channel ? move.startup+(move.id==='heal'?100:45) : move.chargeStep?75:1
   for (let i=0;i<frames;i++) ai.queue.push(keys(p,cmd[2]))
   ai.queue.push({})
@@ -118,7 +119,7 @@ function usableSpecial(m,p,t,dx,dy) {
 }
 
 const plans={
-  green:['counter','push'], blue:['extend','launch'], black:['carry','launch'],
+  ultimate:['launch','pressure'],green:['counter','push'], blue:['extend','launch'], black:['carry','launch'],
   white:['space','reset'], purple:['pressure','cancel'], yellow:['confirm','punish'],
   orange:['pressure','carry'], pink:['cancel','extend'], brown:['pressure','down'],
   gray:['counter','punish'], transparent:['delay','evade'],
@@ -192,7 +193,12 @@ export function think(g,p) {
     if (t.guard) stats[t.guard]++
     if (t.air) stats.jumps++
   }
-  const rand=g.random, book=books[p.color]
+  if (p.color==='ultimate' && !p.action && !ai.queue.length && !p.buffer.attacks.length && !ai.confirm && !p.tether &&
+      (!p.kit || g.tick>=ai.switchAt)) {
+    p.kit=roster[Math.floor(g.random()*roster.length)]
+    ai.switchAt=g.tick+45
+  }
+  const rand=g.random, book=combatBook(p)
   if (p.stun || p.juggle || p.down || p.status.freeze || p.breakTime) {
     ai.landing=null
     ai.confirm=null
@@ -231,7 +237,7 @@ export function think(g,p) {
       ai.tried=true
       const casts=book.specials.filter(m=>m.damage && m.startup<=18 && usableSpecial(m,p,t,dx,dy))
       const m=plans[p.color] && casts.find(m=>m.freeze || m.launch) || casts[0]
-      if (m && rand()<s.string*.65) command(p,ai,m.command)
+      if (m && rand()<s.string*.65) command(p,ai,m.command,m)
     }
     return {}
   }
@@ -261,13 +267,13 @@ export function think(g,p) {
       return keys(p,'D1')
   }
   if (plans[p.color] && p.grounded && rand()<s.defense) {
-    if (t.shot && p.color==='yellow' && !p.cooldowns.reflect && !p.status.seal && dx>150) {
-      command(p,ai,'DB2')
+    if (t.shot && (p.color==='yellow' || p.color==='ultimate') && !p.cooldowns.reflect && !p.status.seal && dx>150) {
+      command(p,ai,'DB2',books.yellow.specials[1])
       return {}
     }
     if (t.plus && dx<90 && !t.threat) return ai.held={block:true,duck:ai.bias<0}
-    if (t.threat && !t.shot && dx<70 && p.color==='pink' && !p.cooldowns.parry && !p.status.seal && rand()<.35) {
-      command(p,ai,'DB2')
+    if (t.threat && !t.shot && dx<70 && (p.color==='pink' || p.color==='ultimate') && !p.cooldowns.parry && !p.status.seal && rand()<.35) {
+      command(p,ai,'DB2',books.pink.specials[1])
       return {}
     }
     if (t.threat && !t.shot && dx>67 && ['green','white','gray','transparent'].includes(p.color) && rand()<.4)
@@ -293,13 +299,17 @@ export function think(g,p) {
     command(p,ai,'DD2')
     return {}
   }
-  if (p.tether && !t.down && p.color==='orange') {
+  if (p.tether && !t.down && (p.color==='orange' || p.color==='ultimate')) {
     command(p,ai,'FB1')
     return {}
   }
   if (t.down>s.delay+12) return ai.held=dx<62?{[retreat]:true}:travel(g,p,t,ai)
   if (t.air && t.vy>0 && t.y<p.y && dy<165 && dx<71 && p.grounded &&
       t.uppercuts<uppercutLimit && rand()<s.defense) return keys(p,'D1')
+  if (p.color==='ultimate' && !p.grounded && t.y>p.y+25 && dx<55 && !p.cooldowns.downshot && !p.status.seal && rand()<s.string) {
+    command(p,ai,'DD2',books.orange.specials[1])
+    return {}
+  }
   if (dy>68) return ai.held=travel(g,p,t,ai)
   if (!p.grounded && dx<80) return keys(p,pick(['1','2','3','4']))
 
@@ -324,7 +334,7 @@ export function think(g,p) {
       const special=pick(specials)
       ai.last=special.id
       ai.castAt=g.tick+90
-      command(p,ai,special.command)
+      command(p,ai,special.command,special)
       return {}
     }
   }

@@ -1,4 +1,4 @@
-import { books, nextFallSpeed, airLimit } from './moves.js'
+import { books, combatBook, nextFallSpeed, airLimit } from './moves.js'
 
 export const buttons = ['attack1','attack2','attack3','attack4']
 export const actions = ['moveLeft','moveRight','jump','duck','block',...buttons,'throw','breaker']
@@ -29,7 +29,8 @@ export function sample(p, keys, tick) {
     const [first,last] = b.directions
     const digit = String(index+1)
     const special = last && tick-first.tick <= 24 && tick-last.tick <= 9 &&
-      books[p.color].specials.find(m => m.command === first.dir+last.dir+digit)
+      books[p.color].specials.find(m => m.command === first.dir+last.dir+digit &&
+        (p.color!=='ultimate' || m.id===p.ai?.special))
     const upKick = p.color==='pink' && p.grounded && keys.jump && digit==='3' &&
       (p.action?.path[0]==='F4' || b.attacks[0]?.key==='F4')
     if (upKick) b.jump=0
@@ -58,7 +59,7 @@ function tooHigh(p,q,m) {
 }
 
 export function nextAttack(p,tick,target) {
-  const book = books[p.color]
+  const book = combatBook(p)
   const b = p.buffer
   const a = p.action
   while (b.attacks.length) {

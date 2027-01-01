@@ -50,7 +50,7 @@ function impulse(p,q,distance) {
 function damage(p,n) {
   if (p.form) {
     p.form=Math.max(0,p.form-n)
-    if (!p.form) { p.color='brown'; p.hex=p.originalHex }
+    if (!p.form) { p.color=p.originalColor || 'brown'; p.hex=p.originalHex }
   } else p.health=Math.max(0,p.health-n)
 }
 

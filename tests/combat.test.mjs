@@ -1,3 +1,6 @@
+import { sample, nextAttack } from '../server/combat/input.js'
+import { renderFatal } from '../src/fatal.js'
+import { onSpecialHit } from '../server/combat/specials.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMatch, step, fixedClock, snapshot, practiceFatal, newRound } from '../server/combat/match.js'
@@ -1011,4 +1014,71 @@ test('2v2 stage finish belongs to the player who gave Mercy, after both opponent
   fiveDucks(g,d.id)
   assert.equal(g.fatal.stage,'sky')
   assert.equal(g.fatal.actor,d.id)
+})
+
+function finalTeam() {
+  return createMatch({ladder:true,difficulty:'hard',humans:[{slot:'p1',team:1,color:'brown'},{slot:'p2',team:1,color:'red'}],
+    ai:[{slot:'e1',team:2,color:'rainbow'},{slot:'e2',team:2,color:'ultimate'}]})
+}
+
+test('Ultimate stays out of selection and resolves every overlapping special and string at normal power',()=>{
+  assert.ok(!roster.includes('ultimate'))
+  assert.ok(!fighterUnlocked('Server Owner','ultimate',[],999))
+  assert.throws(()=>duel('ultimate'),/AI-only/)
+  const book=books.ultimate
+  assert.deepEqual(book.specials,roster.slice(0,11).flatMap(c=>books[c].specials))
+  for(const m of book.specials){
+    const p=finalTeam().fighters[3]
+    assert.equal(p.health,100)
+    p.ai={special:m.id}
+    let tick=0
+    for(const symbol of m.command){
+      sample(p,key(symbol,-1),tick++)
+      sample(p,{},tick++)
+    }
+    assert.equal(nextAttack(p,tick).move,m)
+  }
+  for(const color of roster) for(const r of books[color].strings){
+    const p=finalTeam().fighters[3]
+    p.kit=color
+    let tick=0
+    for(const m of r.hits){
+      sample(p,key(m.command,-1),tick++)
+      sample(p,{},tick++)
+      p.action=nextAttack(p,tick)
+      assert.equal(p.action.move.name,m.name)
+      assert.equal(p.action.move.damage,m.baseDamage ?? m.damage)
+      p.action.frame=m.total
+      p.action.contact='hit'
+    }
+  }
+})
+
+test('Mimic excludes the four ladder elites and Ultimate reverts after losing its copied form',()=>{
+  const g=finalTeam(), [brown,red,,ultimate]=g.fighters
+  const mimic=books.brown.specials[2]
+  for(const color of ['transparent','monochrome','rainbow','ultimate']){
+    onSpecialHit(g,brown,{...red,color},mimic)
+    assert.equal(brown.color,'brown')
+  }
+  onSpecialHit(g,ultimate,red,mimic)
+  assert.equal(ultimate.color,'red')
+  resolve(g,[{p:red,q:ultimate,m:books.red.normals[2]}])
+  assert.equal(ultimate.color,'ultimate')
+})
+
+test('both Ultimate finishers render from serialized frames',()=>{
+  const g=finalTeam()
+  const ctx=new Proxy({globalAlpha:1},{get:(o,k)=>o[k] ?? ((...args)=>{
+    assert.ok(!args.some(Number.isNaN),String(k))
+    return {addColorStop(){}}
+  })})
+  g.phase='fatal'
+  for(const variant of [1,2]){
+    g.fatal={actor:'e2',target:'p1',color:'ultimate',variant}
+    for(let t=1;t<=300;t++){
+      g.remaining=t
+      renderFatal(ctx,JSON.parse(JSON.stringify(snapshot(g))),null,(_,p)=>p.hex)
+    }
+  }
 })

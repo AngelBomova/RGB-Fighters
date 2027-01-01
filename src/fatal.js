@@ -257,6 +257,60 @@ export function renderFatal(c,g,drawFighter,paint,image) {
     c.restore()
     return
   }
+  if (p.color==='ultimate') {
+    const rgb=['#ff3030','#13ee58','#346cff']
+    const ink=rgb[Math.floor(t/24)%3]
+    if (g.fatal.variant!==2) {
+      // Channel Collapse: pull the three silhouettes apart, then recombine.
+      const split=phase(52,112)-phase(155,192)
+      hero(225,{reach:pulse(25,55,215),raise:phase(112,155)},1,ink)
+      if (t<52) foe()
+      for (const [i,tint] of rgb.entries()) {
+        const x=584+(i-1)*136*split,y=300-(i===1?116:22)*split
+        if (t>=52 && t<192) {
+          actor(c,x,-1,tint,t,{dy:y-300,lean:(i-1)*28*split})
+          stroke(c,tint,5,[300,262],[x,y])
+        }
+        sparks(584,300,192,[tint,'#fff'],36,1.4)
+      }
+      if(t>=192 && t<230) {
+        glow(c,584,300,250*(1-phase(192,230)),'#fff')
+        orb(c,584,300,85*(1-phase(192,215)),'#fff')
+      }
+    } else {
+      // Pocket Universe: fold the arena into a marble and flick it into orbit.
+      const fold=phase(42,125),flight=phase(156,225)
+      const x=mix(560,342,fold)+301*flight,y=300-58*fold-139*flight-82*Math.sin(Math.PI*flight)
+      const r=121-95*fold+39*flight
+      hero(250,{reach:pulse(45,125,192),raise:pulse(130,157,194)},1,ink)
+      c.save()
+      c.translate(x,y)
+      if (t>33) {
+        orb(c,0,0,r+3,ink)
+        orb(c,0,0,r,'#070c27')
+        for(let i=0;i<46;i++){
+          const a=i*2.4+t*.01,d=r*Math.sqrt(i/47)
+          orb(c,d*Math.cos(a),d*Math.sin(a),1,rgb[i%3])
+        }
+      }
+      c.rotate(phase(60,225)*tau*2)
+      c.scale(r/121,r/121)
+      c.translate(-560,-300)
+      foe()
+      c.restore()
+      if(t>=225) for(let i=0;i<3;i++){
+        c.save()
+        c.translate(x,y)
+        c.rotate(i*1.05+t*.018)
+        c.beginPath()
+        c.ellipse(0,0,104*phase(225,252),23,0,0,tau)
+        c.strokeStyle=rgb[i]; c.lineWidth=3; c.stroke()
+        c.restore()
+      }
+    }
+    c.restore()
+    return
+  }
   if (g.fatal.variant===2) {
     alternateFatal(c,t,p.color,A,B)
     c.restore()

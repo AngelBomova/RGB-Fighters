@@ -141,12 +141,12 @@ export function onSpecialHit(g,p,q,m) {
       q.grounded=p.grounded
       break
     case 'orangeharpoon':
-      if (p.color==='orange') p.tether=q.id
+      if (p.color==='orange' || p.color==='ultimate') p.tether=q.id
       break
     case 'browncolorball':
-      if (p.color!=='brown') break
-      if (q.color==='brown' || isBoss(q.color)) p.health=Math.min(p.maxHealth,p.health+5)
-      else { p.form=5; p.color=q.color; p.hex=q.hex }
+      if (p.color!=='brown' && p.color!=='ultimate') break
+      if (q.color==='brown' || q.color==='ultimate' || isBoss(q.color)) p.health=Math.min(p.maxHealth,p.health+5)
+      else { p.originalColor=p.color; p.form=5; p.color=q.color; p.hex=q.hex }
       break
   }
 }
