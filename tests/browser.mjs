@@ -365,6 +365,16 @@ try {
       await click('Pants')
       await click('Champion Boxing Shorts')
       await capture('champion-shorts')
+      for(const [slot,names] of Object.entries({
+        Pants:['Cuffed Jeans','Track Pants','Samurai Greaves','Flame Shorts'],
+        Shoes:['Pool Slides','Roller Skates','Jet Boots','Spiked Cleats'],
+        Shirts:['Sailor Tee','Lightning Jersey','Training Tank','Royal Mail','2v2 Heart Shirt'],
+        Hats:['Pom Beanie','Outlaw Hat','Solar Halo','Dragon Horns','1v1 Champion Hat']
+      })){
+        await click(slot)
+        for(const name of names) await click(name)
+      }
+      await capture('tournament-outfit')
       assert.ok(await run("[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Confirm outfit') && !b.disabled)"))
       await click('All fighters')
       await click('Return Home')

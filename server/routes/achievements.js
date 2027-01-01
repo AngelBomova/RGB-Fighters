@@ -38,13 +38,8 @@ router.get('/', verifyToken, async (req, res) => {
       ...result.rows.map((row) => row.achievement_key),
       ...defaultAchievementsForUsername(username),
     ]);
+    const {tournamentWins,teamTournamentWins}=await tournamentRewards(req.userId,merged)
     const outfits = await loadOutfits(req.userId,username,[...merged]);
-    const {rows:[titles]}=await pool.query('SELECT COUNT(*) AS wins FROM tournament_titles WHERE user_id=$1',[req.userId])
-    const tournamentWins=Number(titles.wins)
-    if(tournamentWins) merged.add('tournament:champion')
-    const {rows:[teamTitles]}=await pool.query('SELECT COUNT(*) AS wins FROM team_tournament_titles WHERE user_id=$1',[req.userId])
-    const teamTournamentWins=Number(teamTitles.wins)
-    if(teamTournamentWins) merged.add('tournament:team-champion')
     res.json({ teamTournamentWins, tournamentWins, achievements: [...merged].sort(), outfits, shopEnabled });
   } catch (err) {
     console.error('Achievements fetch error:', err);
@@ -57,9 +52,21 @@ async function loadOutfits(userId,username,keys) {
   return Object.fromEntries(rows.map(row=>[row.color,allowedOutfit(username,keys,JSON.parse(row.outfit))]));
 }
 
+async function tournamentRewards(userId,merged) {
+    const {rows:[titles]}=await pool.query('SELECT COUNT(*) AS wins FROM tournament_titles WHERE user_id=$1',[userId])
+    const tournamentWins=Number(titles.wins)
+    if(tournamentWins) merged.add('tournament:champion')
+    const {rows:[teamTitles]}=await pool.query('SELECT COUNT(*) AS wins FROM team_tournament_titles WHERE user_id=$1',[userId])
+    const teamTournamentWins=Number(teamTitles.wins)
+    if(teamTournamentWins) merged.add('tournament:team-champion')
+    return {tournamentWins,teamTournamentWins}
+}
+
 async function inventory(userId) {
   const {rows}=await pool.query('SELECT achievement_key FROM achievements WHERE user_id = $1',[userId]);
-  return rows.map(row=>row.achievement_key);
+  const keys=new Set(rows.map(row=>row.achievement_key))
+  await tournamentRewards(userId,keys)
+  return [...keys]
 }
 
 export async function equipped(userId,username,color) {

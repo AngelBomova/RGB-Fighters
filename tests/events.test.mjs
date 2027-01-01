@@ -32,6 +32,11 @@ test('four friend seats, private and public tournaments, expiry and AI fill',{ti
     return r.json()
   }
   const players=await Promise.all(Array.from({length:8},(_,i)=>api('auth/register',null,{username:'Seat'+i,password:randomUUID()})))
+  async function checkReward(player,outfit){
+    const saved=await api('achievements/outfit',player,{color:'blue',outfit})
+    assert.deepEqual(saved.outfit,outfit)
+    assert.deepEqual((await api('achievements',player)).outfits.blue,outfit)
+  }
   const host=players[0]
   for(const p of players.slice(1)){
     await api('friends/request',host,{username:p.user.username})
@@ -92,6 +97,7 @@ test('four friend seats, private and public tournaments, expiry and AI fill',{ti
     const winner=players.find(p=>p.user.username===champion)
     const stats=await api('achievements',winner)
     assert.ok(stats.achievements.includes('tournament:champion'))
+    await checkReward(winner,{Hats:'first'})
   }
   let total=0
   for(const p of players){
@@ -157,6 +163,7 @@ test('four friend seats, private and public tournaments, expiry and AI fill',{ti
   for(const p of players){
     const stats=await api('achievements',p)
     const won=winners.includes(p.user.username)
+    if(won) await checkReward(p,{Shirts:'heart'})
     assert.equal(stats.teamTournamentWins,Number(won))
     assert.equal(stats.achievements.includes('tournament:team-champion'),won)
   }

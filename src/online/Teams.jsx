@@ -55,12 +55,12 @@ export default function Teams({initial,invite,onGroup,username,teamRecord,canUse
     </p>}
     {!shared && format!=='online' && <Pick title={rivals?'Play style':'Player 2'} value={kind} onChange={setKind} options={{
       ...(format==='offline'?{rival:'Local rivals with AI partners'}:{}),
-      local:'Local teammate on P2 keyboard',cpu:'Pick an AI teammate',...(!privateRival?{friend:'Invite a friend'}:{})
+      local:'Local teammate on P2 keyboard',cpu:remote?'Pick a teammate':'Pick an AI teammate',...(!privateRival?{friend:'Invite a friend'}:{})
     }}/>}
-    {needInvite ? <p className="my-5 text-gray-600">{privateRival?'Challenge a friend. Each of you brings a local player or an AI teammate.':'Invite one friend to join your team. Each player picks their own fighter after acceptance.'}</p> :
+    {needInvite ? <p className="my-5 text-gray-600">{privateRival?'Challenge a friend. Each of you brings a teammate.':'Invite one friend to join your team. Each player picks their own fighter after acceptance.'}</p> :
     <div className="grid grid-cols-2 gap-4 my-5 rounded-2xl bg-slate-50 p-5">
       {field('color','Your fighter',list(ownChoices))}
-      {!shared && field('partner',kind==='local'?'Player 2 fighter':'Your AI teammate')}
+      {!shared && field('partner',kind==='local'?'Player 2 fighter':remote?'Your teammate':'Your AI teammate')}
       {!ladder && !remote && <>{field('first',rivals?'Player 2 fighter':'Opponent 1')}{field('second',rivals?'P2 AI teammate':'Opponent 2')}</>}
       {format==='single' && invite && host && <>{field('first','Opponent 1')}{field('second','Opponent 2')}</>}
       {host && !privateRival && format!=='online' && field('difficulty','Difficulty',list(['easy','medium','hard']))}

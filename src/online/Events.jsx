@@ -37,7 +37,7 @@ export default function Events({setup,state,username,canUse,join,exit,busy,error
     </header>
     {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
     {!state ? <>
-      <p className="mb-4 text-slate-600">{host?host+' invited you.':kind==='duo'?'Invite one friend. Eight teams compete in single elimination. AI fills open spots after 60 seconds.':kind==='public'?'Eight players. Single elimination. AI fills open spots after 60 seconds.':kind==='friends'?'Invite seven friends. Everyone must accept within 60 seconds.':'Invite one teammate and two opponents. Everyone chooses their own fighter.'}</p>
+      <p className="mb-4 text-slate-600">{host?host+' invited you.':kind==='duo'?'Invite one friend. Eight teams compete in single elimination.':kind==='public'?'Eight players. Single elimination.':kind==='friends'?'Invite seven friends. Everyone must accept within 60 seconds.':'Invite one teammate and two opponents. Everyone chooses their own fighter.'}</p>
       <div className="grid sm:grid-cols-2 gap-4 mb-6">
         <label>Your fighter<select className="mt-1 w-full border rounded-xl p-3 capitalize" value={color} onChange={e=>pick(e.target.value)}>
           {choices.map(c=><option key={c}>{c}</option>)}
