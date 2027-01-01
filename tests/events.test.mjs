@@ -71,7 +71,7 @@ test('four friend seats, private and public tournaments, expiry and AI fill',{ti
   assert.deepEqual(['p1','p2','e1','e2'].map(k=>teams[0][0][k+'Char']),colors.slice(0,4))
   const result=once(clients[0],'match:result')
   clients[3].emit('match:leave')
-  await result
+  assert.equal((await result)[0].scores.length,4)
   const expired=once(clients[0],'match:error')
   await hostRoom('friends')
   assert.match((await expired)[0].error,/expired/)
@@ -150,6 +150,7 @@ test('four friend seats, private and public tournaments, expiry and AI fill',{ti
   await Promise.all(mail.map((_,i)=>duo(i*2)))
   await until(()=>bracket?.champion)
   assert.equal(count,28)
+  assert.equal(bracket.scores.length,4)
   assert.deepEqual(bracket.rounds.map(round=>round.length),[4,2,1])
   const winners=bracket.champion.split(' + ')
   assert.equal(winners.length,2)

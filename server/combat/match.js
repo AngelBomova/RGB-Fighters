@@ -1,3 +1,4 @@
+import { teamScores, credit } from './damage.js'
 import { active, invincible, fatalHold, fatalDuration, fatalRange } from './moves.js'
 import { createBuffer, sample, nextAttack } from './input.js'
 import { clampX, nearest, physics, platforms, separate } from './arena.js'
@@ -61,7 +62,7 @@ export function teamLadderOpponents(index,order) {
 
 export function createMatch(config,random=Math.random) {
   const terrain=platforms(config.stage || 'default')
-  const g={config,random,platforms:terrain,ground:terrain.at(-1).y,tick:0,clock:0,
+  const g={config,random,scores:teamScores(config),platforms:terrain,ground:terrain.at(-1).y,tick:0,clock:0,
     rounds:[0,0],fighters:[],sounds:[],training:{}}
   newRound(g)
   return g
@@ -76,6 +77,7 @@ function control(g,p) {
   for (const timers of [p.status,p.cooldowns]) for (const key in timers)
     if (--timers[key]<=0) delete timers[key]
   if (p.status.poison && p.status.poison%60===1 && !invincible(p)) {
+    credit(g,p.poisoner,Math.min(p.health,p.drain))
     p.health-=p.drain
     const owner=g.fighters.find(o=>o.id===p.poisoner && o.health>0)
     if (owner) owner.health=Math.min(owner.health+p.drain,owner.maxHealth)
@@ -513,7 +515,7 @@ export function snapshot(g) {
     for (const key of ['ai','buffer','cooldowns','lastMove','originalHex']) delete copy[key]
     return copy
   })
-  return {tick,clock,time,phase,remaining,winner,rounds,fighters,effects,stop,secondChance:g.secondChance,fatal:g.fatal,drill:g.drill,
+  return {scores:phase==="over"?g.scores:undefined,tick,clock,time,phase,remaining,winner,rounds,fighters,effects,stop,secondChance:g.secondChance,fatal:g.fatal,drill:g.drill,
     shots:shots.map(b=>({type:b.type,x:b.x,y:b.y,vx:b.vx,color:b.color,radius:b.radius,
       rgb:b.rgb,width:b.width,height:b.height,delay:b.delay})),sounds:g.sounds.splice(0)}
 }

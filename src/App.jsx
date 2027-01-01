@@ -1,4 +1,6 @@
 import Events from './online/Events'
+import DamageBoard from './DamageBoard'
+import { ladderScores } from '../server/combat/damage.js'
 import { ladderOutcome, ladderTime } from './ladder.js';
 import { panelUsers, selectScreenColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
 import { useArena } from './useArena';
@@ -233,6 +235,10 @@ function FighterGame() {
   const [ladderWin, setLadderWin] = useState(false);
   const [ladderOppOrder, setLadderOppOrder] = useState([]);
   const ladderRun=useRef({});
+  const nextMatchButton=useRef(null);
+  const consumeAdvance=useRef(false);
+  const [matchScores,setMatchScores]=useState(null);
+  const [ladderTotals,setLadderTotals]=useState(null);
   const [completionTime,setCompletionTime]=useState('');
   const [ladderExitConfirmOpen, setLadderExitConfirmOpen] = useState(false);
 
@@ -832,6 +838,13 @@ const toggleFullscreen = async () => {
       }
 
       const target = listeningForRef.current;
+      if (!pressed["xbox:a"]) consumeAdvance.current=false;
+      if (!target && !pausedRef.current && nextMatchButton.current &&
+          pressed["xbox:a"] && !previousPressed["xbox:a"]) {
+        consumeAdvance.current=true;
+        nextMatchButton.current.click();
+      }
+      if (consumeAdvance.current) keysPressed.current["xbox:a"]=false;
       if (!pressed["xbox:b"]) consumeBack=false;
       if (pausedRef.current && pressed["xbox:b"] && !previousPressed["xbox:b"] && target?.type !== "controller") {
         consumeBack=true;
@@ -887,7 +900,7 @@ const toggleFullscreen = async () => {
     };
   }, []);
 
-  const primeNewRound = () => { setMoveSlot("p1"); setPins([]); setRestart(n => n+1); };
+  const primeNewRound = () => { setMatchScores(null); setMoveSlot("p1"); setPins([]); setRestart(n => n+1); };
   useEffect(() => {
     menuStepRef.current = menuStep;
   }, [menuStep]);
@@ -1349,6 +1362,13 @@ const toggleFullscreen = async () => {
       setMatchWinnerText(over ? "Team " + state.winner : null);
       setRoundWinnerText(state.winner ? "Team " + state.winner + " won the round" : "Draw");
       const run=ladderRun.current;
+      if (over && state.scores) {
+        setMatchScores(state.scores);
+        if (mode==='ladder' || teamLevel) {
+          run.scores=ladderScores(run.scores,state.scores);
+          setLadderTotals(run.scores);
+        }
+      }
       if (mode==='ladder' || (mode==='online2v2' && teamLevel)) run.start ??= performance.now();
       if (over && mode==='online2v2' && teamLevel===10 && state.winner===1)
         setCompletionTime(ladderTime(performance.now()-run.start));
@@ -2386,6 +2406,12 @@ const toggleFullscreen = async () => {
     });
 
     s.on('match:result', (d) => {
+      if (d?.scores) {
+        setGameOver(true);
+        setMatchWinnerText(d.winnerTeamText);
+        setMatchScores(d.scores);
+        setSettingsOpen(false);
+      }
       if (onlineMatchRef.current?.level===10 && d?.winner) {
         refreshAchievements();
         return;
@@ -2408,13 +2434,14 @@ const toggleFullscreen = async () => {
       if (onlineReturnScheduledRef.current) return;
       if (menuStepRef.current === "playing") {
         onlineReturnScheduledRef.current = true;
-        setManagedTimeout(finish, 2000);
+        setManagedTimeout(finish, d?.scores ? 6500 : 2000);
       } else {
         finish();
       }
     });
 
     s.on('match:ended', () => {
+      if (onlineReturnScheduledRef.current && onlineMatchRef.current?.mode==='online2v2') return;
       refreshOnlineUser();
       clearOnlineSession({ disconnectSocket: true, keepLobby: false });
       setSettingsOpen(false);
@@ -2841,7 +2868,7 @@ const toggleFullscreen = async () => {
   if (menuStep === "difficulty") {
     return (
       <Layout>
-        <div className="bg-white rounded-3xl p-16 text-center max-w-3xl border border-black/5" style={{ boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.06)" }}>
+        <div className="bg-white rounded-3xl p-10 max-h-[90vh] overflow-auto text-center max-w-3xl border border-black/5" style={{ boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.06)" }}>
           <h1 className="text-5xl font-light text-gray-900 mb-4">Select Difficulty</h1>
           <p className="text-lg font-light text-gray-500 mb-12">{mode === "ladder" ? "Choose your difficulty level." : ""}</p>
 
@@ -3007,6 +3034,7 @@ const toggleFullscreen = async () => {
       : matchWinnerText === "Team 2"
       ? mode === "online" ? onlinePlayerNames.p2 || "Player 2" : "Team 2"
       : "";
+    const advanceHint=pinDevice!=="keyboard" && <span className="inline-block mr-2 rounded-full bg-white text-gray-900 font-bold text-sm w-5 h-5">{pinDevice==="ps"?"×":"A"}</span>;
     const teamResult = mode==="online2v2" && teamLevel && matchWinnerText;
     const ladderComplete = teamLevel===10 && matchWinnerText==="Team 1";
     const showOverlay = gameOver;
@@ -3083,21 +3111,22 @@ const toggleFullscreen = async () => {
 
         {showOverlay && (
           <div className={fatalScene ? "absolute inset-x-0 bottom-3 flex justify-center" : "absolute inset-0 flex items-center justify-center"}>
-            <div className={fatalScene ? "bg-white/95 rounded-2xl p-2" : "bg-white/85 backdrop-blur rounded-3xl p-10 border border-gray-200 text-center max-w-xl mx-6"}>
+            <div className={fatalScene ? "bg-white/95 rounded-2xl p-3 max-h-[85vh] overflow-auto" : "bg-white/85 backdrop-blur rounded-3xl max-h-[92vh] overflow-auto p-8 border border-gray-200 text-center max-w-xl mx-6"}>
               {!fatalScene && <>
               <div className="text-3xl font-light text-gray-900 mb-2">{matchWinnerText ? `${winnerDisplayName} won the game` : `${roundWinnerText || "Round complete"}`}</div>
               <div className="text-sm text-gray-600 font-light mb-6">{matchWinnerText ? "Best of 3 complete." : "Next round starting..."}</div>
 
               </>}
+              {matchWinnerText && <DamageBoard scores={matchScores} totals={ladderComplete ? ladderTotals : null}/>}
               <div className="flex gap-3 justify-center flex-wrap">
                 {teamResult ? (
                   <>
                     {ladderComplete ? (
                       <strong className="self-center text-green-800">Team Ladder complete! {completionTime}</strong>
                     ) : liveMatch?.slot==="p1" ? (
-                      <button className="bg-blue-700 text-white rounded-2xl px-6 py-3 hover:bg-blue-800"
+                      <button ref={nextMatchButton} className="bg-blue-700 text-white rounded-2xl px-6 py-3 hover:bg-blue-800"
                         onClick={()=>socketRef.current?.emit('ladder:continue',{matchId:liveMatch.matchId})}>
-                        {matchWinnerText==="Team 1" ? "Continue" : "Try Again"}
+                        {advanceHint}{matchWinnerText==="Team 1" ? "Continue" : "Try Again"}
                       </button>
                     ) : (
                       <p role="status" className="self-center text-gray-900">Waiting for {onlinePlayerNames.p1} to continue...</p>
@@ -3113,8 +3142,8 @@ const toggleFullscreen = async () => {
   Next round starting...
 </div>
                 ) : mode === "ladder" ? (
-                  <button onClick={onNextMatchLadder} className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">
-                    {matchWinnerText === "Team 1" ? (teamSetup ? "Continue" : "Next Ladder Match") : "Try Again"}
+                  <button ref={ladderExitConfirmOpen ? null : nextMatchButton} onClick={onNextMatchLadder} className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">
+                    {advanceHint}{matchWinnerText === "Team 1" ? (teamSetup ? "Continue" : "Next Ladder Match") : "Try Again"}
                   </button>
                 ) : (
                   <button onClick={() => teamSetup ? openTeams(teamSetup.format) : startModeFlow(mode)} className="bg-gray-900 text-white rounded-2xl px-6 py-3 hover:opacity-90 transition">
@@ -3147,6 +3176,7 @@ const toggleFullscreen = async () => {
             <>
               <p className="text-lg font-light text-gray-600">You are the Ultimate RGB Fighter!</p>
               <p className="text-lg tabular-nums">Completion time {completionTime}</p>
+              <DamageBoard scores={matchScores} totals={ladderTotals}/>
               <LadderChampion outfit={outfits[offlineColor]} color={offlineColor} />
               <div className="flex flex-wrap gap-3 justify-center">
               <button onClick={goHome} className="rounded-2xl px-6 py-3 border border-gray-300 hover:bg-gray-50">Return to Home</button>

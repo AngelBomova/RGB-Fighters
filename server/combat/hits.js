@@ -1,3 +1,4 @@
+import { credit } from './damage.js'
 import { active, hitDamage, comboPercent, invincible, airLimit, comboLimit, uppercutLimit } from './moves.js'
 import { clampX, land } from './arena.js'
 import { createBuffer } from './input.js'
@@ -47,7 +48,8 @@ function impulse(p,q,distance) {
   if (clipped && Math.abs(q.x-p.x)<100) p.force=-clipped*.2
 }
 
-function damage(p,n) {
+function damage(g,source,p,n) {
+  credit(g,source,Math.min(n,p.form || p.health))
   if (p.form) {
     p.form=Math.max(0,p.form-n)
     if (!p.form) { p.color=p.originalColor || 'brown'; p.hex=p.originalHex }
@@ -58,7 +60,7 @@ export function landThrow(g,q) {
   const {amount,owner,combo}=q.thrown
   q.thrown=null
   q.force=0
-  damage(q,amount)
+  damage(g,owner,q,amount)
   const p=g.fighters.find(f=>f.id===owner)
   if (combo && p?.counter?.combo===combo) p.counter.damage+=amount
   g.effects.push({x:q.x,y:q.y-8,life:10,power:true,color:'#fff4ba'})
@@ -105,7 +107,7 @@ export function resolve(g,contacts) {
       life:power?10:7,rgb:p.color==='ultimate' || p.originalColor==='ultimate',color:blocked?'#93c5fd':'#fff4ba',power:power && !blocked})
     if (blocked) {
       const chip=Math.floor((m.baseDamage ?? m.damage)/4)
-      if (chip) damage(q,Math.min(Math.max(0,q.health-1),Math.ceil(chip*(m.damageRate ?? 100)/100)))
+      if (chip) damage(g,p.id,q,Math.min(Math.max(0,q.health-1),Math.ceil(chip*(m.damageRate ?? 100)/100)))
       q.blockstun=Math.max(q.blockstun,m.blockstun)
       impulse(p,q,Math.max(9,m.push*.5))
       g.sounds.push('block')
@@ -142,7 +144,7 @@ export function resolve(g,contacts) {
     const scaled=percent*(p.status.weaken ? .5 : 1)*(q.status.amplify?2:1)
     const amount=Math.min(q.form || q.health,Math.max(m.damage?1:0,hitDamage(m,scaled)))
     const throwing=m.id==='monochromegrab' && hits<comboLimit && q.juggle<airLimit-1
-    if (!throwing) damage(q,amount)
+    if (!throwing) damage(g,p.id,q,amount)
     g.sounds.push('hit')
     if (m.id==='poisonorb') { onSpecialHit(g,p,q,m); continue }
     interrupt(q)

@@ -387,7 +387,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
       emitToMatch(match, 'match:result', (socketId) => {
         const player = match.players?.find((entry) => entry.socketId === socketId);
         const winner = player ? (player.team === 1 ? p1WonText : p2WonText) : socketId === match.p1?.socketId ? p1WonText : p2WonText;
-        return { winner, wins: undefined, losses: undefined, eloChange: 0 };
+        return { winner, scores:match.arena?.game.scores, winnerTeamText, wins: undefined, losses: undefined, eloChange: 0 };
       });
       removeMatch(matchId);
       return true;
@@ -403,7 +403,7 @@ async function processMatchResult(matchId, p1Rounds, p2Rounds, winnerId, winnerT
           [match.p1.userId,match.p2.userId,match.e1.userId ?? null,match.e2.userId ?? null,winner,p1Rounds,p2Rounds]]
       ]);
       for (const player of humans) {
-        io.to(player.socketId).emit('match:result', {winner:player.team===winner,mode:'2v2',eloChange:0});
+        io.to(player.socketId).emit('match:result', {winner:player.team===winner,mode:'2v2',scores:match.arena?.game.scores,winnerTeamText,eloChange:0});
       }
       removeMatch(matchId);
       return true;

@@ -1,3 +1,4 @@
+import DamageBoard from '../DamageBoard'
 import {useEffect,useState} from 'react'
 import {selectScreenColors} from '../../server/combat/access.js'
 
@@ -55,6 +56,7 @@ export default function Events({setup,state,username,canUse,join,exit,busy,error
       <div className="grid sm:grid-cols-2 gap-3 mt-4">{state.players.map((p,i)=><div key={i} className="bg-slate-50 rounded-xl p-4">{p.name} &middot; <span className="capitalize">{p.color}</span></div>)}</div>
     </> : <>
       <p className="text-center text-xl mb-6">{state.champion?'Champion: '+state.champion:state.eliminated?'Eliminated': 'Waiting for the next match'}</p>
+      <DamageBoard scores={state.scores}/>
       <div className="grid md:grid-cols-3 gap-6">{['Quarterfinals','Semifinals','Final'].map((name,i)=>
         <div key={name} className="flex flex-col gap-3"><h2 className="font-semibold">{name}</h2>
           {Array.from({length:4>>i},(_,j)=>{

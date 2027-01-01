@@ -60,7 +60,7 @@ export function competitions({io,social,busy,member,launchTeams,bot,stage,track,
     })))
     const players=r.players.map(p=>({name:p.username,color:p.character}))
     for(const p of r.players) send(p,'events:state',{kind:r.kind,players,rounds,
-      searching:!!r.teams,expires:r.expires,champion:r.champion && label(r.champion),eliminated:p.out,playing:!!p.match})
+      scores:p.lastScores,searching:!!r.teams,expires:r.expires,champion:r.champion && label(r.champion),eliminated:p.out,playing:!!p.match})
   }
   function advance(r) {
     const round=r.rounds.at(-1)
@@ -124,6 +124,7 @@ export function competitions({io,social,busy,member,launchTeams,bot,stage,track,
     }
     match.tournamentEnd=winner=>{
       if(pair.winner) return
+      if(r.teams) for(const p of players) p.lastScores=match.arena.game.scores
       match.arena.stop()
       remove(matchId)
       settle(winner===1?left:right)

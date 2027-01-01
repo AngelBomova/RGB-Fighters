@@ -14,7 +14,8 @@ import { chargeDamage } from '../server/combat/moves.js'
 import { visiblePins } from '../src/bindings.js'
 import { allowedOutfit, items } from '../server/combat/cosmetics.js'
 import { pose } from '../server/combat/pose.js'
-import { guards, resolve } from '../server/combat/hits.js'
+import { ladderScores } from '../server/combat/damage.js'
+import { guards, resolve, landThrow } from '../server/combat/hits.js'
 
 function duel(color='red',distance=43,stage='default') {
   const g=createMatch({stage,humans:[{slot:'p1',color,team:1},{slot:'p2',color:'blue',team:2}],ai:[]})
@@ -1123,4 +1124,37 @@ test('RGB gradients vary smoothly along the fighter and loop after six seconds',
   assert.ok(new Set(stops(0)).size>8)
   assert.notDeepEqual(stops(0),stops(120))
   assert.deepEqual(stops(0),stops(360))
+})
+
+test('team damage counts actual losses across rounds, summons, throws and ladder retries',()=>{
+  const g=createMatch({humans:['red','green','blue','brown'].map((color,i)=>({
+    slot:['p1','p2','e1','e2'][i],team:i<2?1:2,color
+  })),ai:[]})
+  const [a,b,c,d]=g.fighters
+  c.health=3
+  resolve(g,[{p:a,q:c,m:books.red.normals['D1']}])
+  assert.equal(g.scores[0].damage,3-c.health)
+  d.blocking=true
+  resolve(g,[{p:b,q:d,m:books.green.normals['D1']}])
+  assert.ok(d.health<100)
+  assert.equal(g.scores[1].damage,100-d.health)
+  const first=g.scores.map(row=>row.damage)
+  newRound(g)
+  g.phase='fight'
+  const [p,q,r,s]=g.fighters
+  p.health=4
+  p.thrown={amount:10,owner:r.id}
+  landThrow(g,p)
+  q.status.poison=2
+  q.poisoner='ally-e2'
+  q.drain=1
+  step(g)
+  assert.deepEqual(g.scores.map(row=>row.damage),[first[0],first[1],4,1])
+  assert.equal(snapshot(g).scores,undefined)
+  g.phase='over'
+  const scores=snapshot(g).scores
+  const totals=ladderScores(ladderScores(undefined,scores),scores)
+  assert.deepEqual(totals.map(row=>row.damage),scores.map(row=>row.damage*2))
+  assert.equal(s.color,'brown')
+  assert.equal(duel().g.scores,undefined)
 })
