@@ -185,6 +185,7 @@ export default function Friends({token,username,onJoin,onGroup,onExit,inviteType
     <div className="mt-5 flex flex-wrap gap-3">
       <button className={secondary} disabled={!data} onClick={()=>onGroup({kind:'squad',friends:data.friends})}>Private 2v2</button>
       <button className={secondary} disabled={!data} onClick={()=>onGroup({kind:'friends',friends:data.friends})}>Friends Tournament</button>
+      <button className={secondary} disabled={!data} onClick={()=>onGroup({kind:'duo',friends:data.friends})}>2v2 Tournament</button>
       <GroupInvites decline={decline} items={groups} onOpen={onGroup}/>
     </div>
     <fieldset className="mt-6 min-w-0" disabled={busy}>

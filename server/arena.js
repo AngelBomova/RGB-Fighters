@@ -1,5 +1,5 @@
 import { createMatch, fixedClock, snapshot, step } from './combat/match.js'
-import { queueInput } from './combat/input.js'
+import { queueInput, createBuffer } from './combat/input.js'
 
 // The inviter is always p1, regardless of who readied up first.
 export function nextLadderLevel(match,socketId) {
@@ -56,6 +56,16 @@ export function startArena(match,broadcast,complete) {
   return {
     game:g,
     stop:()=>clearInterval(timer),
+    takeover(slot,username) {
+      const index=g.config.humans.findIndex(entry=>entry.slot===slot)
+      if(index<0) return
+      const [entry]=g.config.humans.splice(index,1)
+      entry.username=username
+      g.config.ai.push(entry)
+      const fighter=g.fighters.find(f=>f.id===slot)
+      queues[slot].length=0
+      Object.assign(fighter,{human:false,username,buffer:createBuffer(),ai:null})
+    },
     input(socketId,raw,guest=false) {
       if (match.mode==='2v2') {
         const player=match.players.find(p=>p.socketId===socketId && !!p.guest===guest && !p.bot)

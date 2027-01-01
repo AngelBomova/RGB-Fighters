@@ -841,6 +841,12 @@ test('the eight permanent accounts own every cosmetic, and purchases apply acros
     const request={[slot]:id}
     for(const user of accounts) assert.deepEqual(allowedOutfit(user,[],request),request)
     assert.deepEqual(allowedOutfit('Player',[],request),{})
+    if(id==='champion'){
+      for(const achievement of ['ladder:ultimate:hard','ladder:ultimate:win'])
+        assert.deepEqual(allowedOutfit('Player',[achievement],request),request)
+      assert.deepEqual(allowedOutfit('Player',['ladder:team','cosmetic:champion'],request),{})
+      continue
+    }
     if(id==='crown') continue
     assert.ok(price>0 && price<=4)
     assert.deepEqual(allowedOutfit('Player',['cosmetic:'+id],request),request)

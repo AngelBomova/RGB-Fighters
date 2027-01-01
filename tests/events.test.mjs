@@ -110,4 +110,79 @@ test('four friend seats, private and public tournaments, expiry and AI fill',{ti
   assert.equal(new Set(bracket.players.map(p=>p.name)).size,8)
   await until(()=>champion && bracket.champion)
   assert.equal(bracket.rounds.length,3)
+
+  for(const s of clients) s.off('match:start').off('events:state')
+  for(let i=8;i<16;i++){
+    const account=await api('auth/register',null,{username:'Seat'+i,password:randomUUID()})
+    players.push(account)
+    clients.push(await connect(account))
+  }
+  const mail=[inbox]
+  for(let i=2;i<16;i+=2){
+    await api('friends/request',players[i],{username:players[i+1].user.username})
+    const requestId=(await api('friends',players[i+1])).incoming[0].id
+    await api('friends/respond',players[i+1],{requestId,action:'accept'})
+    mail.push(await connect(players[i+1],'/friends'))
+  }
+  async function duo(i){
+    const invitations=mail[i/2]
+    let item
+    const received=list=>{item=list.find(invite=>invite.kind==='duo')}
+    invitations.on('events:invites',received)
+    clients[i].emit('events:join',{kind:'duo',ids:[players[i+1].user.id],color:'red'})
+    await until(()=>item)
+    invitations.off('events:invites',received)
+    clients[i+1].emit('events:join',{invite:item.id,color:'blue'})
+  }
+  count=0
+  bracket=null
+  clients.forEach(s=>{
+    s.on('events:state',r=>{if(r.kind==='duo') bracket=r})
+    s.on('match:start',m=>{
+      count++
+      assert.equal(m.mode,'online2v2')
+      if(m.slot.startsWith('e')) s.emit('match:leave')
+    })
+  })
+  const missingPartner=once(clients[0],'match:error')
+  clients[0].emit('events:join',{kind:'duo',color:'red'})
+  assert.match((await missingPartner)[0].error,/friends/)
+  await Promise.all(mail.map((_,i)=>duo(i*2)))
+  await until(()=>bracket?.champion)
+  assert.equal(count,28)
+  assert.deepEqual(bracket.rounds.map(round=>round.length),[4,2,1])
+  const winners=bracket.champion.split(' + ')
+  assert.equal(winners.length,2)
+  for(const p of players){
+    const stats=await api('achievements',p)
+    const won=winners.includes(p.user.username)
+    assert.equal(stats.teamTournamentWins,Number(won))
+    assert.equal(stats.achievements.includes('tournament:team-champion'),won)
+  }
+  assert.deepEqual(await api('leaderboard/top-wins?mode=2v2',host),[])
+
+  for(const s of clients) s.off('match:start')
+  bracket=null
+  const ready=once(clients[0],'match:start')
+  await duo(0)
+  await until(()=>bracket?.searching && bracket.players.length===2)
+  const [match]=await ready
+  assert.equal(bracket.players.length,16)
+  let state
+  clients[1].on('state:sync',data=>state=data.state)
+  const fighter=()=>state?.fighters.find(f=>f.id===match.slot)
+  await until(()=>fighter()?.human)
+  const hp=fighter().health
+  clients[0].disconnect()
+  await until(()=>fighter()?.human===false)
+  assert.equal(fighter().color,'red')
+  assert.equal(fighter().health,hp)
+  assert.equal(state.fighters.filter(f=>f.human).length,1)
+  clients[1].disconnect()
+  await delay(150)
+  assert.deepEqual(await api('leaderboard/top-wins?mode=2v2',host),[])
+  await api('achievements/ladder',host,{color:'red',difficulty:'easy',ultimate:true})
+  const outfit={Pants:'champion'}
+  assert.deepEqual((await api('achievements/outfit',host,{color:'red',outfit})).outfit,outfit)
+  assert.ok(!(await api('achievements',host)).achievements.includes('ladder:ultimate:hard'))
 })

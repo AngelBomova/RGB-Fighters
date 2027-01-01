@@ -12,7 +12,7 @@ function Preview({color,outfit,large}) {
     let frame
     function draw(now) {
       drawPreview(ref.current,p,now*.06)
-      if (large || outfit?.Hats==='crown') frame=requestAnimationFrame(draw)
+      if (large || outfit?.Hats==='crown' || outfit?.Pants==='champion') frame=requestAnimationFrame(draw)
     }
     draw(0)
     return ()=>cancelAnimationFrame(frame)
@@ -81,13 +81,14 @@ export default function Customize({username,token,shopEnabled,achievements,outfi
             onClick={()=>tryOn(id)}>{name}<span>{unlocked(id)?active?'Selected':id?'Owned':'':price?'$'+price+' / Try on':'Challenge'}</span></button>
         })}
         <p className="text-sm text-slate-600 mt-5">Each purchase unlocks all fighter colors. Try on any style for free.</p>
+        {locked.includes('champion') && <p className="text-sm mt-3">Beat The Ultimate RGB Fighter in the 1v1 Ladder to unlock Champion Boxing Shorts.</p>}
         {locked.includes('crown') && <p className="text-sm mt-3">Beat Rainbow online to unlock the Rainbow Crown.</p>}
         {shopEnabled && Object.entries(draft).map(([category,id])=>{
           const [name,price]=items[category][id]
           return price && !unlocked(id) ? <button key={id} className={button+'mt-2 w-full bg-slate-900 text-white'}
             onClick={()=>buy(id)}>Buy {name} &middot; ${price}</button> : null
         })}
-        {!shopEnabled && locked.some(id=>id!=='crown') && <p className="text-sm mt-3">Checkout coming soon. Remove unowned items to save.</p>}
+        {!shopEnabled && locked.some(id=>id!=='crown' && id!=='champion') && <p className="text-sm mt-3">Checkout coming soon. Remove unowned items to save.</p>}
         {!username && <p className="text-sm mt-3">Sign in to save outfits.</p>}
         <button disabled={!username || !!locked.length || busy} className={button+'mt-5 w-full bg-blue-600 text-white disabled:opacity-40'} onClick={confirm}>
           {busy?'Saving...':'Confirm outfit'}</button>

@@ -9,6 +9,12 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS team_tournament_titles (
+  tournament_id TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  PRIMARY KEY(user_id,tournament_id)
+);
+
 CREATE TABLE IF NOT EXISTS tournament_titles (
   tournament_id TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id)

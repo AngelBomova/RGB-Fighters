@@ -309,9 +309,14 @@ async function forfeitMatch(matchId, leavingSocketId) {
     closeLadder(match);
     return true;
   }
+  const leaving=(match.players || [match.p1,match.p2]).find(p=>p.socketId===leavingSocketId)
+  if (match.teamDeparture && leaving) {
+    match.teamDeparture(leaving)
+    if(matchForUser.get(leaving.userId)===matchId) matchForUser.delete(leaving.userId)
+    return true
+  }
   // A disconnect during the cinematic cannot reverse a clinched result.
   if (match.arena?.game.rounds.includes(2)) return true;
-  const leaving=(match.players || [match.p1,match.p2]).find(p=>p.socketId===leavingSocketId)
   if (leaving) record('Forfeit',leaving.username,match.format || match.mode)
 
   if (match.tournamentEnd) { match.tournamentEnd(leaving===match.p1?2:1); return true; }

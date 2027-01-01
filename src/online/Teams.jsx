@@ -47,7 +47,8 @@ export default function Teams({initial,invite,onGroup,username,teamRecord,canUse
     </header>
     {!invite && <div className="flex flex-wrap gap-2 mb-5">{Object.entries(formats).map(([key,name])=>
       <button key={key} aria-pressed={format===key} className={'rounded-xl px-4 py-2 text-sm '+(format===key?'bg-gray-900 text-white':'bg-gray-100')}
-        onClick={()=>{setFormat(key);setKind(key==='single'?'cpu':key==='offline'?'rival':'local')}}>{name}</button>)}<button className="rounded-xl px-4 py-2 text-sm bg-gray-100" onClick={onGroup}>Invite 3 friends</button></div>}
+        onClick={()=>{setFormat(key);setKind(key==='single'?'cpu':key==='offline'?'rival':'local')}}>{name}</button>)}<button className="rounded-xl px-4 py-2 text-sm bg-gray-100" onClick={()=>onGroup('duo')}>2v2 Tournament</button>
+      <button className="rounded-xl px-4 py-2 text-sm bg-gray-100" onClick={()=>onGroup('squad')}>Invite 3 friends</button></div>}
     {invite && <p className="mb-4 text-blue-800">{privateRival?'Against':'Teaming up with'} <strong>{invite.username}</strong>. Both players must ready up before the invitation expires.</p>}
     {format==='online' && username && <p className="mb-4 text-slate-700">
       Your 2v2 record <strong>{teamRecord?.wins || 0}W - {teamRecord?.losses || 0}L</strong>

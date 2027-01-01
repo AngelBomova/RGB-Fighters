@@ -65,6 +65,7 @@ function FighterGame() {
 
   const [eventSetup,setEventSetup]=useState(null)
   const [eventState,setEventState]=useState(null)
+  const [teamTournamentWins,setTeamTournamentWins]=useState(0)
   const [tournamentWins,setTournamentWins]=useState(0)
   const [achievements, setAchievements] = useState([]);
   const [userRank, setUserRank] = useState(null);
@@ -94,6 +95,8 @@ function FighterGame() {
   useEffect(() => {
     if (!token) {
       setAchievements([]);
+      setTournamentWins(0);
+      setTeamTournamentWins(0);
       return;
     }
     let mounted = true;
@@ -105,6 +108,7 @@ function FighterGame() {
       if (!mounted) return;
       setWardrobe({token,shopEnabled:data.shopEnabled,outfits:data.outfits || {}});
       setTournamentWins(data.tournamentWins || 0);
+      setTeamTournamentWins(data.teamTournamentWins || 0);
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {
       if (mounted) setAchievements([]);
@@ -118,6 +122,7 @@ function FighterGame() {
     api.getAchievements(authToken).then((data) => {
       setWardrobe({token:authToken,shopEnabled:data.shopEnabled,outfits:data.outfits || {}});
       setTournamentWins(data.tournamentWins || 0);
+      setTeamTournamentWins(data.teamTournamentWins || 0);
       setAchievements(Array.isArray(data?.achievements) ? data.achievements : []);
     }).catch(() => {});
   };
@@ -914,7 +919,7 @@ const toggleFullscreen = async () => {
   const currentWlr = formatWlrValue(lobbyRecord?.wins, lobbyRecord?.losses);
 
   const saveLadder = (ultimate=false) => {
-    if (!token || !offlineColor || (!teamSetup && difficulty!=='hard')) return;
+    if (!token || !offlineColor || (!ultimate && !teamSetup && difficulty!=='hard')) return;
     api.unlockLadderAchievement(token,offlineColor,difficulty,!!teamSetup,ultimate)
       .then(refreshAchievements).catch(()=>{});
   };
@@ -2082,6 +2087,12 @@ const toggleFullscreen = async () => {
                     <div className="mt-1 font-medium">Total tournament wins {tournamentWins}</div></div>
                   <Medal filled={hasAchievement('tournament:champion')} color="#f59e0b" label="1st" />
                 </div>
+                <div className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
+                  <div><div className="text-lg font-light">2v2 Tournament Champion</div>
+                    <div className="text-sm text-gray-600">Place first in an online 2v2 tournament.</div>
+                    <div className="mt-1 font-medium">Total 2v2 tournament wins {teamTournamentWins}</div></div>
+                  <Medal filled={hasAchievement('tournament:team-champion')} color="#10b981" label="2v2" />
+                </div>
                 {LADDER_POOL_COLORS.map((color) => (
                   <div key={color} className="rounded-3xl border border-gray-100 bg-gray-50 p-5 flex items-center justify-between gap-4">
                     <div>
@@ -2445,9 +2456,9 @@ const toggleFullscreen = async () => {
 
   if (mode==="teams") {
     const {initial,invite}=teamMenu;
-    return Layout({children:<Teams onGroup={async()=>{
+    return Layout({children:<Teams onGroup={async(kind)=>{
         if(!token) return startModeFlow('login');
-        try { openEvent({kind:'squad',friends:(await api.getFriends(token,{})).friends}); }
+        try { openEvent({kind,friends:(await api.getFriends(token,{})).friends}); }
         catch { startModeFlow('friends'); }
       }} key={user?.id} initial={initial} invite={invite} username={user?.username}
       teamRecord={userRank?.team} canUse={canUseColor} stages={ONLINE_STAGE_CHOICES}

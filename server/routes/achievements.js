@@ -42,7 +42,10 @@ router.get('/', verifyToken, async (req, res) => {
     const {rows:[titles]}=await pool.query('SELECT COUNT(*) AS wins FROM tournament_titles WHERE user_id=$1',[req.userId])
     const tournamentWins=Number(titles.wins)
     if(tournamentWins) merged.add('tournament:champion')
-    res.json({ tournamentWins, achievements: [...merged].sort(), outfits, shopEnabled });
+    const {rows:[teamTitles]}=await pool.query('SELECT COUNT(*) AS wins FROM team_tournament_titles WHERE user_id=$1',[req.userId])
+    const teamTournamentWins=Number(teamTitles.wins)
+    if(teamTournamentWins) merged.add('tournament:team-champion')
+    res.json({ teamTournamentWins, tournamentWins, achievements: [...merged].sort(), outfits, shopEnabled });
   } catch (err) {
     console.error('Achievements fetch error:', err);
     res.status(500).json({ error: 'Server error' });
@@ -90,13 +93,14 @@ router.post('/ladder', verifyToken, async (req, res) => {
 
     const team = req.body?.team === true;
     const hard = DIFFICULTIES.has(difficulty);
-    if (!roster.includes(color) || (!hard && !(team && ['easy','medium'].includes(difficulty)))) {
+    const ultimate=req.body?.ultimate===true && !team;
+    if (!roster.includes(color) || (!hard && !((team || ultimate) && ['easy','medium'].includes(difficulty)))) {
       return res.status(400).json({ error: 'Invalid ladder achievement' });
     }
 
     if (req.body?.ultimate === true) {
-      if (team || !hard) return res.status(400).json({error:'Requires solo Hard ladder'});
-      await unlockAchievement(req.userId,'ladder:ultimate:hard');
+      if (team) return res.status(400).json({error:'Requires solo ladder'});
+      await unlockAchievement(req.userId,hard?'ladder:ultimate:hard':'ladder:ultimate:win');
     }
     if (team) await unlockAchievement(req.userId,'ladder:team');
     if (hard) await unlockAchievement(req.userId, `ladder:${color}:${difficulty}`);

@@ -145,6 +145,29 @@ function dress(ctx,p,{legs,arms,spine},color,tick) {
     for (const i of [0,5]) line(ctx,[[x+i*d,y+3],[x+(i+1)*d,y+11]],trim,1.6)
     line(ctx,[[hip[0]-5,hip[1]-3],[hip[0]-3,hip[1]-7],[hip[0]+4,hip[1]-7],[hip[0]+6,hip[1]-3]],trim,1.3)
   }
+  if (Pants==='champion') {
+    for (const [start,knee] of legs) {
+      const end=between(start,knee,.76)
+      band([start,end],17)
+      line(ctx,[between(start,knee,.32),end],trim,2)
+      const angle=Math.atan2(knee[1]-start[1],knee[0]-start[0])
+      const hem=d=>[end[0]-d*Math.sin(angle),end[1]+d*Math.cos(angle)]
+      line(ctx,[hem(-7),hem(7)],trim,2)
+    }
+    ctx.save()
+    ctx.translate(...hip)
+    ctx.rotate(Math.atan2(neck[0]-hip[0],hip[1]-neck[1]))
+    plate([[-11,-5],[11,-5],[14,9],[0,7],[-14,9]],color)
+    plate([[-12,-9],[12,-9],[12,-1],[-12,-1]],rgbGradient(ctx,tick,-12,0,24,0))
+    ctx.fillStyle=ink
+    ctx.fillRect(-13,0,26,7)
+    ctx.fillStyle='#fff'
+    ctx.font='900 6px Arial'
+    ctx.textAlign='center'
+    ctx.textBaseline='middle'
+    ctx.fillText('CHAMPION',0,3.8,24)
+    ctx.restore()
+  }
   if (!Hats) return
   ctx.save()
   ctx.translate(...head)
