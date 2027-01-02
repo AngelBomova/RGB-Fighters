@@ -2949,23 +2949,7 @@ const toggleFullscreen = async () => {
                 className="p-10 bg-white border border-gray-100 rounded-2xl hover:scale-[0.98] active:scale-95 transition-all duration-150"
                 style={{ boxShadow: "0 10px 30px rgba(0, 0, 0, 0.05)" }}
               >
-                <div
-                  className={`mb-6 h-40 rounded-2xl flex items-center justify-center ${
-                    s.key === "recursion"
-                      ? "bg-gradient-to-b from-gray-700 to-gray-900"
-                      : s.key === "sky"
-                      ? "bg-gradient-to-b from-sky-100 to-blue-200"
-                      : s.key === "hourglass"
-                      ? "bg-gradient-to-b from-amber-100 to-purple-200"
-                      : s.key === "bottom"
-                      ? "bg-gradient-to-b from-cyan-950 to-blue-700"
-                      : "bg-gradient-to-b from-gray-100 to-gray-200"
-                  }`}
-                >
-                  {s.key==="glitch" || s.key==="lair" ? <img className="w-full h-full rounded-2xl object-cover" src={backgrounds[s.key]} alt="" /> : <div className="text-6xl">
-                    {s.key === "recursion" ? "🔺" : s.key === "sky" ? "☁️" : s.key === "hourglass" ? "⌛" : s.key === "bottom" ? "🌊" : "🏛️"}
-                  </div>}
-                </div>
+                <img className="mb-6 h-40 w-full rounded-2xl object-cover" src={backgrounds[s.key]} alt="" />
                 <h2 className="text-2xl font-light text-gray-900 mb-2">{s.title}</h2>
               </button>
             ))}

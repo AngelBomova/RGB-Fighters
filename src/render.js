@@ -1,4 +1,4 @@
-import { platformX } from '../server/combat/arena.js'
+import { platformPosition } from '../server/combat/arena.js'
 import { drawPractice } from './practice.js'
 import { renderFatal, drawScattergun } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
@@ -586,20 +586,42 @@ export function render(canvas,g,terrain,image,training) {
   const zoom=arenaZoom(g.fighters)
   ctx.translate(450*(1-zoom),500*(1-zoom))
   ctx.scale(zoom,zoom)
-  if(terrain.some(l=>l.travel)) terrain=terrain.map(l=>l.travel?{...l,x:platformX(l,g.clock)}:l)
+  if(terrain.some(l=>l.travel)) terrain=terrain.map(l=>l.travel?{...l,...platformPosition(l,g.clock)}:l)
   for (const l of terrain) {
     if(l.travel) {
+      ctx.save()
+      ctx.translate(l.x,l.y)
+      const w=l.width
       ctx.fillStyle='#101a30'
-      ctx.fillRect(l.x,l.y,l.width,20)
-      ctx.fillStyle=l.light
-      ctx.fillRect(l.x,l.y,l.width,4)
-      for(const side of [-1,1]) {
-        const x=l.x+(side===1?l.width-14:14)
-        for(let i=0;i<3;i++) {
-          const a=x-side*i*10
-          line(ctx,[[a-side*4,l.y+8],[a,l.y+12],[a-side*4,l.y+16]],l.light,2)
+      if(l.path==='eight'){
+        ctx.fillRect(0,0,w,14)
+        for(let i=0;i<w;i+=10){
+          const h=3+Math.floor(5+5*Math.sin(i*3+Math.floor(g.clock/6)))
+          ctx.fillStyle=i%30?'#084836':l.light
+          ctx.fillRect(i,14,8,h)
+          ctx.fillStyle=l.light
+          ctx.fillRect(i,6,h*.6,3)
         }
+      } else {
+        ctx.beginPath()
+        for(const [x,y] of [[0,0],[w,0],[w-18,17],[w/2+16,17],[w/2,28],[w/2-16,17],[18,17]]) ctx.lineTo(x,y)
+        ctx.closePath()
+        ctx.fill()
+        for(const d of [-1,1]) line(ctx,[[w/2+d*16,11],[w/2+d*(w/2-20),11]],l.light,2)
+        ctx.save()
+        ctx.translate(w/2,13)
+        ctx.rotate(Math.PI/4)
+        ctx.fillStyle=l.light
+        ctx.shadowColor=l.light
+        ctx.shadowBlur=8
+        ctx.fillRect(-6,-6,12,12)
+        ctx.fillStyle='white'
+        ctx.fillRect(-2,-2,4,4)
+        ctx.restore()
       }
+      ctx.fillStyle=l.light
+      ctx.fillRect(0,0,w,4)
+      ctx.restore()
       continue
     }
     ctx.fillStyle='#64748b';ctx.fillRect(l.x,l.y,l.width,20)

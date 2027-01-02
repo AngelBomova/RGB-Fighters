@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMatch, step, fixedClock, snapshot, practiceFatal, newRound } from '../server/combat/match.js'
 import { books, roster, active } from '../server/combat/moves.js'
-import { platformX, platforms, stages } from '../server/combat/arena.js'
+import { platformPosition, platforms, stages } from '../server/combat/arena.js'
 import { arenaZoom, render } from '../src/render.js'
 import { fighterUnlocked, forcedColor, selectionColors, hasSecondFatal } from '../server/combat/access.js'
 import { chargeDamage } from '../server/combat/moves.js'
@@ -138,9 +138,30 @@ test('moving ledges carry grounded fighters and match the online clock',()=>{
       for(let i=0;i<start.period;i++){
         step(g)
         assert.ok(p.grounded)
-        assert.ok(Math.abs(p.x-platformX(start,snapshot(g).clock)-start.width/2)<1e-6)
+        const pos=platformPosition(start,snapshot(g).clock)
+        assert.ok(Math.abs(p.x-pos.x-start.width/2)<1e-6)
+        assert.equal(p.y,pos.y)
+        if(i===40) assert.notEqual(p.y,start.y)
       }
     }
+  }
+})
+
+test('jumping and neutral triple duck release fighters from moving ledges',()=>{
+  for(const stage of ['glitch','lair']) for(const jump of [true,false]){
+    const {g,p,q}=duel('red',45,stage)
+    const l=g.platforms[0]
+    p.x=l.x+l.width/2
+    p.y=l.y
+    q.x=850
+    advance(g,20)
+    step(g,{p1:jump?{jump:true}:Array.from({length:3},()=>[{duck:true},{}]).flat()})
+    assert.ok(!p.grounded)
+    assert.ok(jump?p.y<l.y:p.y>l.y)
+    step(g,{p1:{}})
+    advance(g,70)
+    assert.ok(p.grounded)
+    if(!jump) assert.ok(p.y>l.y)
   }
 })
 

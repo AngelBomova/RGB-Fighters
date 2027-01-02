@@ -38,7 +38,7 @@ function read(g,p,q) {
   const m=q.action?.move
   const striking=m && !['Self','Counter'].includes(m.type) && q.action.frame<m.startup+m.active &&
     Math.abs(q.y-p.y)<90 && Math.abs(q.x-p.x)<m.range+36
-  return { x:q.x, y:q.y, vy:q.vy, air:!q.grounded, juggle:q.juggle, down:q.down,
+  return { ledge:q.grounded && supporting(g,q), x:q.x, y:q.y, vy:q.vy, air:!q.grounded, juggle:q.juggle, down:q.down,
     uppercuts:q.combo?.uppercuts || 0, ownCombo:q.combo?.owner===p.id,
     guard:q.blocking && (q.ducking?'low':'high'), duck:q.ducking, shot:!!shot,
     threat:shot?.move.type || (striking?m.type:null),
@@ -70,7 +70,7 @@ function command(p,ai,cmd,chosen) {
 // A -22 jump with 1.2 gravity rises 191 units. Leave a margin for
 // steering on the descent and aim inside each ledge, even at the corners.
 const inset=(l,x)=>Math.max(l.x+18,Math.min(l.x+l.width-18,x))
-const supporting=(g,p)=>g.platforms.find(l=>l.y===p.y && p.x>=l.x && p.x<=l.x+l.width)
+const supporting=(g,p)=>p.ledge || g.platforms.find(l=>l.y===p.y && p.x>=l.x && p.x<=l.x+l.width)
 const steer=(p,x)=>Math.abs(x-p.x)<4?{}:{[x>p.x?'moveRight':'moveLeft']:true}
 
 function nextLedge(g,start,goal,p) {
@@ -97,6 +97,7 @@ function travel(g,p,t,ai) {
   if (!step || step.y>start.y) return {duck:true,jump:true}
   const takeoff=inset(start,inset(step,p.x))
   if (Math.abs(takeoff-p.x)>4) return steer(p,takeoff)
+  ai.destination=step.travel?step:null
   ai.landing=inset(step,p.x)
   return {...steer(p,ai.landing),jump:true}
 }
@@ -242,7 +243,7 @@ export function think(g,p) {
     return {}
   }
   if (ai.landing!=null) {
-    if (!p.grounded) return steer(p,ai.landing)
+    if (!p.grounded) return steer(p,ai.destination?inset(ai.destination,p.x):ai.landing)
     ai.landing=null
     ai.held={}
   }
