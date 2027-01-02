@@ -9,7 +9,10 @@ import sky from './assets/Background3.png'
 import hourglass from './assets/Background4.png'
 import bottom from './assets/Background5.png'
 
-const backgrounds={default:classic,recursion,sky,hourglass,bottom}
+import glitch from './assets/Glitch.png'
+import lair from './assets/Lair.png'
+
+export const backgrounds={default:classic,recursion,sky,hourglass,bottom,glitch,lair}
 
 export function useArena(enabled,config,restart,refs,events) {
   useEffect(()=>{

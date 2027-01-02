@@ -1,3 +1,4 @@
+import { stages } from './combat/arena.js'
 import { forcedColor } from './combat/access.js';
 import { resultStatements } from './records.js';
 import { randomUUID } from 'node:crypto';
@@ -170,7 +171,7 @@ app.locals.cancelPrivate = (a,b) => {
 };
 
 
-const STAGES = ['default', 'recursion', 'sky', 'hourglass', 'bottom'];
+const STAGES = Object.keys(stages);
 const BOT_NAMES = ['VantaRush','EchoBlade','ArcWarden','NovaKnell','HexRunner','ZeroFlux','GlassFang','StormVeil','RiftHound','NightPulse','NeonDrift','IronComet','VoltShark','MoonBreaker','VoidBloom','AshCipher'];
 const BOT_CHARACTERS = ['red', 'blue', 'green', 'black', 'white', 'purple', 'yellow', 'orange', 'gray', 'brown', 'pink'];
 const BOT_DIFFICULTIES = ['hard','expert'];

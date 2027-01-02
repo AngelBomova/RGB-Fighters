@@ -435,8 +435,8 @@ try {
       }
     }
     const rosterSheet=sheet.toDataURL()
-    sheet.height=5*135
-    for(const [row,stage] of ['default','recursion','sky','hourglass','bottom'].entries()) {
+    sheet.height=7*135
+    for(const [row,stage] of ['default','recursion','sky','hourglass','bottom','glitch','lair'].entries()) {
       const game=createMatch({stage,practiceDummy:true,humans:[{slot:'p1',team:1,color:'rainbow'}],
         ai:[{slot:'p2',team:2,color:'red',dummy:true}]})
       practiceFatal(game)

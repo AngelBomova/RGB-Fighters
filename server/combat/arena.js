@@ -5,11 +5,30 @@ export const stages = {
   sky: [405,[35,285,220],[615,255,250],[335,135,230]],
   hourglass: [430,[70,315,230],[600,315,230],[360,235,180],[115,145,190],[595,145,190]],
   bottom: [430,[35,350,175],[690,350,175],[165,260,180],[555,260,180],[360,145,180]],
+  glitch: [420,[35,310,245],[620,310,245],[350,185,200,155,640,'#40ff86']],
+  lair: [420,[130,305,190,96,420,'#ff455c'],[580,305,190,-96,420,'#429cff'],[350,185,200,155,510,'#39ff90']],
 }
 export function platforms(stage) {
   const [ground,...rest]=stages[stage]
-  return [[0,ground,900],...rest].map(([x,y,width])=>({x,y,width,height:20})).sort((a,b)=>a.y-b.y)
+  return [[0,ground,900],...rest].map(([x,y,width,travel,period,light])=>({
+    x,y,width,height:20,...(travel?{origin:x,travel,period,light}:{})
+  })).sort((a,b)=>a.y-b.y)
 }
+// The server and renderer use the same combat clock, including hit stops.
+export const platformX=(ledge,clock)=>ledge.origin+ledge.travel*Math.sin(clock*2*Math.PI/ledge.period)
+
+export function movePlatforms(g) {
+  for(const ledge of g.platforms) {
+    if(!ledge.travel) continue
+    const next=platformX(ledge,g.clock)
+    for(const p of g.fighters) {
+      if(p.grounded && p.y===ledge.y && p.x>=ledge.x && p.x<=ledge.x+ledge.width)
+        p.x=clampX(p.x+(next-ledge.x))
+    }
+    ledge.x=next
+  }
+}
+
 export const clampX=x=>Math.max(19,Math.min(881,x))
 export const nearest=(g,p)=>g.fighters.filter(q=>q.team!==p.team && q.health>0)
   .sort((a,b)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(p.x-b.x,p.y-b.y))[0]

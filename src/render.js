@@ -1,3 +1,4 @@
+import { platformX } from '../server/combat/arena.js'
 import { drawPractice } from './practice.js'
 import { renderFatal, drawScattergun } from './fatal.js'
 import { pose } from '../server/combat/pose.js'
@@ -585,7 +586,22 @@ export function render(canvas,g,terrain,image,training) {
   const zoom=arenaZoom(g.fighters)
   ctx.translate(450*(1-zoom),500*(1-zoom))
   ctx.scale(zoom,zoom)
+  if(terrain.some(l=>l.travel)) terrain=terrain.map(l=>l.travel?{...l,x:platformX(l,g.clock)}:l)
   for (const l of terrain) {
+    if(l.travel) {
+      ctx.fillStyle='#101a30'
+      ctx.fillRect(l.x,l.y,l.width,20)
+      ctx.fillStyle=l.light
+      ctx.fillRect(l.x,l.y,l.width,4)
+      for(const side of [-1,1]) {
+        const x=l.x+(side===1?l.width-14:14)
+        for(let i=0;i<3;i++) {
+          const a=x-side*i*10
+          line(ctx,[[a-side*4,l.y+8],[a,l.y+12],[a-side*4,l.y+16]],l.light,2)
+        }
+      }
+      continue
+    }
     ctx.fillStyle='#64748b';ctx.fillRect(l.x,l.y,l.width,20)
     ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.strokeRect(l.x,l.y,l.width,20)
     ctx.fillStyle='#cbd5e1';ctx.fillRect(l.x,l.y,l.width,4)

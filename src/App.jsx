@@ -3,7 +3,7 @@ import DamageBoard from './DamageBoard'
 import { ladderScores } from '../server/combat/damage.js'
 import { ladderOutcome, ladderTime } from './ladder.js';
 import { panelUsers, selectScreenColors, fighterUnlocked, hardClearCount, forcedColor as getLockedSecretColor } from '../server/combat/access.js';
-import { useArena } from './useArena';
+import { useArena, backgrounds } from './useArena';
 import { createMatch, teamLadderOpponents } from '../server/combat/match.js';
 import { drawChampion } from './render';
 import Customize from './Customize';
@@ -35,6 +35,8 @@ const ONLINE_STAGE_CHOICES = [
   { key: "sky", name: "Sky" },
   { key: "hourglass", name: "Hourglass" },
   { key: "bottom", name: "Bottom" },
+  { key: "glitch", name: "Glitch" },
+  { key: "lair", name: "RGB Lair" },
 ];
 
 function LadderChampion({color,outfit}) {
@@ -415,6 +417,8 @@ const toggleFullscreen = async () => {
       sky: "stage_sky",
       hourglass: "stage_hourglass",
       bottom: "stage_bottom",
+      glitch: "stage_recursion",
+      lair: "stage_default",
     };
 
     const tracks = {};
@@ -906,7 +910,7 @@ const toggleFullscreen = async () => {
   }, [menuStep]);
 
   const randPick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const randStage = () => randPick(["default", "recursion", "sky", "hourglass", "bottom"]);
+  const randStage = () => randPick(ONLINE_STAGE_CHOICES).key;
   const FIGHTER_COLORS = ["red", "blue", "green", "black", "white", "purple", "yellow", "orange", "gray"];
   const SECRET_FIGHTER_COLORS = ["brown", "pink"];
   const playerColors = selectScreenColors(user?.username);
@@ -1381,7 +1385,7 @@ const toggleFullscreen = async () => {
         }
         if (result==='bonus') {
           setLadderIndex(LADDER_TOTAL_MATCHES);
-          setStage(randStage());
+          setStage("lair");
           resetAll();
         } else if (result==='complete' || result==='ultimate') {
           if (result==='ultimate') saveLadder(true);
@@ -1503,7 +1507,7 @@ const toggleFullscreen = async () => {
             <h2 className="text-2xl font-semibold">Move List</h2>
             <button className="rounded-xl px-4 py-2 border hover:bg-gray-50" onClick={() => setSettingsOpen(false)}>Close</button>
           </div>
-          {players.length>0 && <MoveList stage={gameConfig.stage}
+          {players.length>0 && <MoveList
             players={players} device={device} pins={visiblePins(pins,match)} setPins={setPins}
             selectedSlot={match && !match.guestSlot ? slot : moveSlot} onSelect={setMoveSlot}
             bindings={[device==="keyboard" ? p1Binds : p1ControllerBinds, p2Binds]}
@@ -2917,6 +2921,8 @@ const toggleFullscreen = async () => {
       { key: "recursion", title: "Recursion", desc: "Pyramid platforms" },
       { key: "sky", title: "Fly High City", desc: "Asymmetric floating platforms" },
       { key: "hourglass", title: "Hourglass", desc: "Narrow center bridge with high ledges" },
+      { key: "glitch", title: "Glitch" },
+      { key: "lair", title: "RGB Lair" },
       { key: "bottom", title: "Bottom Feeder", desc: "Abyssal staggered platforms" },
     ];
 
@@ -2926,7 +2932,7 @@ const toggleFullscreen = async () => {
           <h1 className="text-5xl font-light text-gray-900 mb-4">Select Stage</h1>
           <p className="text-lg font-light text-gray-500 mb-12 mt-12">Choose your battlefield.</p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-4 gap-6">
             {stageChoices.map((s) => (
               <button
                 key={s.key}
@@ -2956,9 +2962,9 @@ const toggleFullscreen = async () => {
                       : "bg-gradient-to-b from-gray-100 to-gray-200"
                   }`}
                 >
-                  <div className="text-6xl">
+                  {s.key==="glitch" || s.key==="lair" ? <img className="w-full h-full rounded-2xl object-cover" src={backgrounds[s.key]} alt="" /> : <div className="text-6xl">
                     {s.key === "recursion" ? "🔺" : s.key === "sky" ? "☁️" : s.key === "hourglass" ? "⌛" : s.key === "bottom" ? "🌊" : "🏛️"}
-                  </div>
+                  </div>}
                 </div>
                 <h2 className="text-2xl font-light text-gray-900 mb-2">{s.title}</h2>
               </button>

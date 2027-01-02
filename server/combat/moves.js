@@ -37,10 +37,6 @@ export const nextFallSpeed = (vy,hits) => Math.min(hits?9:Infinity,vy+airGravity
 export const fatalHold = 180
 export const fatalDuration = 300
 export const fatalRange = 64
-export const stageFinishers = {
-  default: 'Platform Press', recursion: 'Infinite Descent', sky: 'Storm Strike',
-  hourglass: 'Last Grain', bottom: 'Feeding Frenzy',
-}
 const alternate = {
   red:'Fault Line', blue:'Cold Front', green:'Borrowed Breath', black:'Missing Beats',
   white:'Spinal Tap', purple:'Blind Spot', yellow:'Loose Thread', orange:'Double Barrel',

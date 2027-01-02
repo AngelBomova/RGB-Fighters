@@ -1,7 +1,7 @@
 import { teamScores, credit } from './damage.js'
 import { active, invincible, fatalHold, fatalDuration, fatalRange } from './moves.js'
 import { createBuffer, sample, nextAttack } from './input.js'
-import { clampX, nearest, physics, platforms, separate } from './arena.js'
+import { clampX, nearest, physics, platforms, separate, movePlatforms } from './arena.js'
 import { pose } from './pose.js'
 import { cast, connects, projectiles } from './specials.js'
 import { interrupt, resolve, breaker, landThrow, parrying } from './hits.js'
@@ -401,6 +401,7 @@ export function step(g,inputs={}) {
   }
   if (g.stop>0) { g.stop--; if (g.time<=0 && g.phase==='fight') judge(g); return }
   g.clock++
+  movePlatforms(g)
   g.effects=g.effects.filter(e=>--e.life>0)
   for (const p of playing) {
     if (p.tether && !playing.some(f=>f.id===p.tether)) p.tether=null

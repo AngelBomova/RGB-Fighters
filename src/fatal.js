@@ -1,5 +1,5 @@
 import { rgbGradient } from './projectiles.js'
-import { fatalDuration, stageFinishers } from '../server/combat/moves.js'
+import { fatalDuration } from '../server/combat/moves.js'
 
 // A frame-addressable cutscene. Every client draws the same pose and debris
 // directly from the match clock, including after skipped network snapshots.
@@ -222,7 +222,7 @@ export function renderFatal(c,g,drawFighter,paint,image) {
     c.font='italic 1000 86px Arial Black, Arial'
     c.strokeStyle='#dfeaff'
     c.lineWidth=3
-    const title=g.fatal.stage?stageFinishers[g.fatal.stage].toUpperCase():'FATAL ERROR'
+    const title='FATAL ERROR'
     c.strokeText(title,450,162,800)
     c.fillStyle=paint(c,p,140,85,620,0)
     c.fillText(title,450,162,800)
@@ -829,8 +829,8 @@ function stageFatal(c,t,key,A,B,image) {
   const hit=phase(44,57)-phase(57,79)
   const launch=phase(57,103)
   const x=604
-  const accent={default:'#fb5863',sky:'#a5f3fc',bottom:'#2dd4bf',recursion:'#c084fc',hourglass:'#fcd34d'}[key]
-  const impact={default:169,sky:153,bottom:185,recursion:202,hourglass:192}[key]
+  const accent={default:'#fb5863',sky:'#a5f3fc',bottom:'#2dd4bf',recursion:'#c084fc',hourglass:'#fcd34d',glitch:'#56ff83',lair:'#e0f2fe'}[key]
+  const impact={default:169,sky:153,bottom:185,recursion:202,hourglass:192,glitch:193,lair:201}[key]
   const shake=9*(1-phase(impact,impact+20))*Number(t>=impact)+hit*3
   c.translate(shake*Math.sin(t*4),shake*Math.cos(t*3))
   if (image?.complete && image.naturalWidth) c.drawImage(image,-10,-10,920,520)
@@ -882,6 +882,86 @@ function stageFatal(c,t,key,A,B,image) {
       c.restore()
     }
     debris(235)
+  } else if (key==='glitch') {
+    const split=phase(110,193), fade=1-phase(193,269)
+    const scan=phase(106,190)
+    c.save()
+    c.globalAlpha*=phase(65,103)*fade
+    // The portal reads the fighter one strip at a time, then ejects the broken pixels.
+    for(let i=0;i<36;i++){
+      const a=i*Math.PI/18+t*.018
+      if((i+Math.floor(t/5))%6===0) continue
+      c.save()
+      c.translate(x,235)
+      c.rotate(a)
+      c.fillStyle=i%3?accent:'#eeffbd'
+      c.fillRect(137+5*Math.sin(t*.2+i),-9,5+i%4,17)
+      c.restore()
+    }
+    if(t>=103 && t<impact) for(let i=0;i<18;i++){
+      const y=100+i*15
+      const dx=Math.sin(i*45+Math.floor(t/4))*phase(107+i*3,155+i*2)*95*split
+      c.save()
+      c.beginPath()
+      c.rect(x-235,y,470,15)
+      c.clip()
+      target(x+dx,235)
+      c.restore()
+      c.fillStyle=accent+'88'
+      c.fillRect(x+dx-48,y,96*split,2)
+    }
+    if(t<impact) {
+      const y=105+260*scan
+      glow(c,x,y,100,'#66ff7799')
+      stroke(c,'#ebffce',4,[x-170,y],[x+170,y])
+    } else for(let i=0;i<130;i++){
+      const age=t-impact
+      c.fillStyle=[B,accent,'#ebffce','#0a703b'][i%4]
+      c.fillRect(x+Math.sin(i*7)*(20+age*(i%7)),105+i*31%245+age*age*.045,5+i%18,3+i%8)
+    }
+    c.restore()
+    debris(235,42)
+  } else if (key==='lair') {
+    const colors=['#ff365e','#36ff89','#428aff']
+    const charge=phase(111,181), collapse=phase(181,201)
+    const radius=175-168*collapse+220*phase(201,255)
+    const gems=colors.map((_,i)=>{
+      const a=i*2*Math.PI/3+t*.013+charge*4
+      return [x+radius*Math.cos(a),235+radius*Math.sin(a)]
+    })
+    if(t>=103 && t<impact) target(x,235,charge*Math.PI*2,1-.88*collapse)
+    c.save()
+    c.globalAlpha*=phase(68,108)*(1-phase(207,260))
+    gems.forEach(([cx,cy],i)=>{
+      const tint=colors[i]
+      stroke(c,tint,3,[cx,cy],gems[(i+1)%3])
+      glow(c,cx,cy,70,tint+'aa')
+      const beam=phase(112+14*i,134+14*i)
+      if(beam && t<impact){
+        const end=[mix(cx,x,beam),mix(cy,235,beam)]
+        stroke(c,tint,18*beam,[cx,cy],end)
+        stroke(c,'#fff',5*beam,[cx,cy],end)
+      }
+      polygon(c,tint,[cx,cy-32],[cx+21,cy],[cx,cy+32],[cx-21,cy])
+      polygon(c,'#ffffffa0',[cx,cy-32],[cx+21,cy],[cx-9,cy+5])
+      polygon(c,'#02061766',[cx-21,cy],[cx,cy+32],[cx-9,cy+5])
+    })
+    c.restore()
+    if(t>=impact){
+      const age=t-impact
+      glow(c,x,235,290*(1-phase(201,233))+1,'#ffffffcc')
+      for(const [i,tint] of colors.entries()){
+        c.save()
+        c.globalAlpha*=1-phase(213,260)
+        c.beginPath()
+        c.arc(x,235,age*(5+i*1.7),0,Math.PI*2)
+        c.strokeStyle=tint
+        c.lineWidth=6
+        c.stroke()
+        c.restore()
+      }
+      burst(c,x,235,age,[...colors,'#fff',B],154,1.6)
+    }
   } else if (key==='recursion') {
     const speed=phase(93,202)
     for(let i=0;i<11;i++) {

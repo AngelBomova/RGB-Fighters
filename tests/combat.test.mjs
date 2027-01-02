@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMatch, step, fixedClock, snapshot, practiceFatal, newRound } from '../server/combat/match.js'
 import { books, roster, active } from '../server/combat/moves.js'
-import { platforms, stages } from '../server/combat/arena.js'
+import { platformX, platforms, stages } from '../server/combat/arena.js'
 import { arenaZoom, render } from '../src/render.js'
 import { fighterUnlocked, forcedColor, selectionColors, hasSecondFatal } from '../server/combat/access.js'
 import { chargeDamage } from '../server/combat/moves.js'
@@ -124,6 +124,24 @@ for (const stage in stages) test(stage+' CPU approaches across every pair of pla
       for (let k=0;k<480 && !reached();k++) step(g)
       assert.ok(reached(),JSON.stringify({difficulty,start,goal,edge}))
     }
+})
+
+test('moving ledges carry grounded fighters and match the online clock',()=>{
+  for (const stage of ['glitch','lair']){
+    const moving=platforms(stage).filter(l=>l.travel)
+    assert.equal(moving.length,stage==='glitch'?1:3)
+    for(const start of moving){
+      const {g,p,q}=duel('red',45,stage)
+      p.x=start.x+start.width/2
+      p.y=start.y
+      q.x=880
+      for(let i=0;i<start.period;i++){
+        step(g)
+        assert.ok(p.grounded)
+        assert.ok(Math.abs(p.x-platformX(start,snapshot(g).clock)-start.width/2)<1e-6)
+      }
+    }
+  }
 })
 
 test('Red grounded finishes and counters',()=>{
